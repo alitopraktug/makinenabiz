@@ -117,7 +117,7 @@ Ana klasörde, bozulan bir rulmanı taklit etmek için:
 
 Erken uyarıyı görmek için `--count 100 --stop-after 79`, sağlıklı veri için `--healthy`, diğer arızalar için `--fault asiri-isinma`, `zorlanma` veya `bosa-donme`, IMS verisi için `--ims-dir KLASÖR --channel 1` ekle.
 
-Kendi sensörünü bağlamak için `makinenabiz/sensors/SENSÖR-ANAHTARI/readings` konusuna bu JSON gönderilir. Titreşimin beş değeri birlikte gönderilir veya hiç gönderilmez. `temperature` (°C), `motor_current` (A) `pressure` (bar) ve `efficiency` (yük altında yapılan iş) isteğe bağlıdır; en az bir ölçüm olmalıdır:
+Kendi sensörünü bağlamak için `makinenabiz/sensors/SENSÖR-ANAHTARI/readings` konusuna bu JSON gönderilir. Titreşimin beş değeri birlikte gönderilir veya hiç gönderilmez. `temperature` (°C), `motor_current` (A), `pressure` (bar) ve `efficiency` (yük altında yapılan iş) isteğe bağlıdır; en az bir ölçüm olmalıdır:
 
 ```json
 {"sensor_key": "pompa-3-titresim", "run_id": "2026-12-13", "seq": 0, "measured_at": "2026-12-13T09:00:00+03:00",

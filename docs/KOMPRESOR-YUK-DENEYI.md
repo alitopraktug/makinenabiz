@@ -56,7 +56,7 @@ Kaydın tamamı (4.214 saat) sunucunun ölçüm kaydetme kodundan geçirildi. Bu
 ## Ne değişti, ne değişmedi?
 - Yoğun çalışma artık arıza sanılmıyor.
 - **Kural arızayı önceden bildirmiyor.** Dört kaçağın dördünde de uyarı, bildirilen başlangıçtan 2-3 saat sonra geldi. Bu bir arıza tahmini değil, hızlı fark etme kuralıdır. Temmuzdaki eski erken uyarı da kayboldu.
-- Kalan altı uyarının hepsi 10 saatten uzun ve şirketin bildirdiği kaçaklara çok benziyor. Bildirilmemiş bir kaçak veya başka bir çalışma biçimi olabilir; doğrulanamadığı için yanlış uyarı sayıldı.
+- Kalan altı uyarının hepsi en az 10 saat sürmüş ve şirketin bildirdiği kaçaklara çok benziyor. Bildirilmemiş bir kaçak veya başka bir çalışma biçimi olabilir; doğrulanamadığı için yanlış uyarı sayıldı.
 - 20 dakikalık pencere temmuz kaçağını 0,8 saat sonra bildirdi ama 3 yanlış uyarı verdi. 5 Haziran için görünen "47 saat önce" sonucu, iki gün önceki kısa ve ayrı bir düşüşün aynı olaya zincirlenmesinden gelir; erken uyarı sayılmamalıdır.
 
 ## Uygulamada
