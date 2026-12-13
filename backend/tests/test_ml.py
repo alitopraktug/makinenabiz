@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 import pytest
-from ml import compressor, early_warning
+from ml import compressor, compressor_load, early_warning
 from ml.evaluate import FIELDS, METHODS, Run, choose_margin, measure
 from ml.extract_gear import extract
 from scipy.io import savemat
@@ -79,3 +79,20 @@ def test_compressor_rule_matches_the_live_rule():
     values[24:, 2] = 6
     active, leading = compressor.warnings(values, 20)
     assert not active[:26].any() and active[26:].all() and leading[29] == 2
+
+
+def test_busy_compressor_is_not_a_leak(tmp_path):
+    """Çok çalışıp basıncı artıran kompresör normaldir; çalışıp artıramayan uyarı verir."""
+    start, lines = datetime(2020, 2, 1), ["timestamp,TP3,Motor_current"]
+    for hour in range(12):
+        for step in range(60):
+            # Normalde dakikada 1,2 bar artar; son 4 saatte yük altında yerinde sayar.
+            pressure = 8 + (0.2 * (step % 10) if hour < 8 else 0)
+            current = 0 if step % 10 == 0 and hour < 8 else 6
+            lines.append(f"{start + timedelta(hours=hour, seconds=10 * step)},{pressure},{current}")
+    path = tmp_path / "kayit.csv"
+    path.write_text("\n".join(lines))
+    times, rates = compressor_load.fill_rates(path, 60, datetime(2020, 3, 1))
+    assert rates[:8] == pytest.approx(1.2) and rates[8:] == pytest.approx(0)
+    active = compressor_load.warnings(times, rates, 5, 60)
+    assert active.tolist() == [False] * 10 + [True] * 2
