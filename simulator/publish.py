@@ -2,14 +2,16 @@
 import argparse
 import json
 import time
-from itertools import islice
+from itertools import islice, repeat
 from pathlib import Path
 from uuid import uuid4
 
 import paho.mqtt.client as mqtt
 
 from .features import features
-from .sources import ims, synthetic
+from .sources import ims, operating_values, synthetic
+
+FAULTS = ("rulman", "asiri-isinma", "zorlanma", "bosa-donme", "yok")
 
 
 def arguments() -> argparse.Namespace:
@@ -18,7 +20,8 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--ims-dir", type=Path, help="IMS deney klasörü; verilmezse yapay sinyal kullanılır")
     parser.add_argument("--channel", type=int, default=1)
     parser.add_argument("--count", type=int, default=120, help="Yapay ölçüm sayısı")
-    parser.add_argument("--healthy", action="store_true", help="Yapay sinyalde arıza oluşturma")
+    parser.add_argument("--fault", default="rulman", choices=FAULTS, help="Yapay veride gelişecek arıza")
+    parser.add_argument("--healthy", action="store_const", const="yok", dest="fault", help="--fault yok ile aynı")
     parser.add_argument("--stop-after", type=int, help="Arıza ilerlemeden durmak için gönderilecek ilk ölçüm sayısı")
     parser.add_argument("--interval", type=float, default=1.0, help="Ölçümler arasındaki saniye")
     parser.add_argument("--run-id", default=None)
@@ -30,16 +33,21 @@ def arguments() -> argparse.Namespace:
 def main():
     args = arguments()
     run_id = args.run_id or f"run-{uuid4().hex[:12]}"
-    source = ims(args.ims_dir, args.channel) if args.ims_dir else synthetic(args.count, healthy=args.healthy)
+    if args.ims_dir:
+        source, extras = ims(args.ims_dir, args.channel), repeat({})
+    else:
+        source = synthetic(args.count, healthy=args.fault != "rulman")
+        extras = operating_values(args.count, args.fault)
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.connect(args.host, args.port)
     client.loop_start()
     seq = -1
     try:
-        for seq, (measured_at, signal) in enumerate(islice(source, args.stop_after)):
+        rows = islice(zip(source, extras, strict=False), args.stop_after)
+        for seq, ((measured_at, signal), extra) in enumerate(rows):
             message = {
                 "sensor_key": args.sensor, "run_id": run_id, "seq": seq,
-                "measured_at": measured_at.isoformat(), **features(signal),
+                "measured_at": measured_at.isoformat(), **features(signal), **extra,
             }
             result = client.publish(f"makinenabiz/sensors/{args.sensor}/readings", json.dumps(message), qos=1)
             result.wait_for_publish(timeout=30)

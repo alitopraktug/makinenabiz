@@ -27,13 +27,15 @@ export function condition(machine: Machine, live: Live): Condition {
   return machine.sensors.some((sensor) => isSilent(sensor, live)) ? "silent" : "normal";
 }
 
+/** Aynı durumdaki makinelerden, durması en pahalı olan önce gelir. */
 export const byUrgency = (live: Live) => (a: Machine, b: Machine) =>
-  ORDER.indexOf(condition(a, live)) - ORDER.indexOf(condition(b, live)) || a.name.localeCompare(b.name, "tr");
+  ORDER.indexOf(condition(a, live)) - ORDER.indexOf(condition(b, live))
+  || (b.downtime_cost ?? 0) - (a.downtime_cost ?? 0) || a.name.localeCompare(b.name, "tr");
 
-/** Sınırına en çok yaklaşan sensör makineyi temsil eder. */
+/** Normalinden sapan, yoksa sınırına en çok yaklaşan sensör makineyi temsil eder. */
 export const leadSensor = (machine: Machine) =>
   machine.sensors.reduce((a, b) => (load(b) > load(a) ? b : a));
-const load = (sensor: Sensor) => (sensor.trend.at(-1) ?? 0) / sensor.critical_limit;
+const load = (sensor: Sensor) => (isDrifting(sensor) ? 1 : 0) + (sensor.trend.at(-1) ?? 0) / sensor.critical_limit;
 
 export function addReading(machines: Machine[], reading: Reading): Machine[] {
   return machines.map((machine) => !machine.sensors.some((sensor) => sensor.id === reading.sensor_id) ? machine : {
@@ -41,6 +43,7 @@ export function addReading(machines: Machine[], reading: Reading): Machine[] {
     sensors: machine.sensors.map((sensor) => sensor.id !== reading.sensor_id ? sensor : {
       ...sensor,
       run_id: reading.run_id,
+      signal: reading.anomaly_signal,
       trend: [...(sensor.run_id === reading.run_id ? sensor.trend : []), reading.rms].slice(-TREND),
       scores: [...(sensor.run_id === reading.run_id ? sensor.scores : []), reading.anomaly_score].slice(-3),
     }),

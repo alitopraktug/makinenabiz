@@ -7,14 +7,15 @@ Plan: [docs/PLAN.md](docs/PLAN.md). Son güncelleme: 13 Aralık 2026.
 - Arayüz makine bakımına göre yeniden tasarlandı: nabız halkası, tek bakım akışı, makine ekleme, sınır değiştirme, veri kesintisi uyarısı. Kararlar: [docs/TASARIM.md](docs/TASARIM.md).
 - Erken uyarı skoru, giriş denemesi sınırı ve yük testi eklendi. Veri alma hızı saniyede 184'ten 423 ölçüme çıktı.
 - NASA/IMS verisinin üç deneyi ölçüldü: [docs/SONUCLAR.md](docs/SONUCLAR.md). Görülen yanlış uyarı için "Yeni normali öğren" eklendi.
-- 28 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
+- Genel makine arızasına genişletildi: sıcaklık ve motor akımı, olası neden ve kontrol listesi, erken uyarıdan iş verme, duruş maliyetine göre sıralama.
+- 36 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
 
 ## Henüz doğrulanmayan
 - `docker-compose.yml`, Dockerfile'lar ve GitHub Actions hiç çalıştırılmadı.
 
 ## Sıradaki
 1. Docker kurulumunu çalıştır ve düzelt.
-2. Erken uyarıyı dişli verisinde dene: UNSW Gear wear run-to-failure (Mendeley p2yryg9k6z, CC BY 4.0, 323 MB).
+2. Dişli deneyini çalıştır: araç ve kurallar hazır, [docs/DISLI-DENEYI.md](docs/DISLI-DENEYI.md). Mendeley indirmede insan doğrulaması istiyor; dosyalar tarayıcıdan elle indirilmeli.
 3. Flutter uygulaması, demo videosu.
 
 ## Notlar

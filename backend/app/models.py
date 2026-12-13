@@ -21,10 +21,13 @@ class User(Base):
 
 class Machine(Base):
     __tablename__ = "machines"
+    __table_args__ = (CheckConstraint("downtime_cost >= 0", name="ck_machines_downtime_cost"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     location: Mapped[str] = mapped_column(String(100))
+    # Makine durursa bir saatlik kayıp (TL). Bakım sırasını belirlemek için yönetici girer.
+    downtime_cost: Mapped[float | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     sensors: Mapped[list["Sensor"]] = relationship(back_populates="machine", order_by="Sensor.id")
 
@@ -65,7 +68,10 @@ class Reading(Base):
     skewness: Mapped[float]
     peak: Mapped[float]
     crest_factor: Mapped[float]
+    temperature: Mapped[float | None]
+    motor_current: Mapped[float | None]
     anomaly_score: Mapped[float | None]
+    anomaly_signal: Mapped[str | None] = mapped_column(String(20))
 
 
 class Alarm(Base):

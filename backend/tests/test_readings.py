@@ -8,7 +8,7 @@ import numpy as np
 import paho.mqtt.client as mqtt
 import pytest
 from simulator.features import features
-from simulator.sources import synthetic
+from simulator.sources import operating_values, synthetic
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
@@ -64,6 +64,26 @@ def test_drift_warns_before_the_alarm_limit(db):
     assert 60 <= first_drift < first_limit
 
 
+@pytest.mark.parametrize(("fault", "signal"), [
+    ("asiri-isinma", "temperature"), ("zorlanma", "motor_current"), ("bosa-donme", "motor_current"), ("yok", None),
+])
+def test_drift_names_the_failing_signal(db, fault, signal):
+    """Titreşim sağlıklıyken sıcaklık veya akım arızasını fark eder."""
+    saved = [save_reading(db, reading(seq, **values)) for seq, values in enumerate(operating_values(100, fault))]
+    high = [row for row in saved if (row.anomaly_score or 0) >= 5]
+    assert {row.anomaly_signal for row in high} == ({signal} if signal else set())
+    assert not high or high[0].seq >= 60
+    assert count(db, Alarm) == 0
+
+
+def test_signal_without_a_full_baseline_is_ignored(db):
+    for seq in range(20):
+        save_reading(db, reading(seq, temperature=None if seq == 3 else 50))
+    saved = save_reading(db, reading(20, temperature=90))
+    assert (saved.anomaly_score, saved.anomaly_signal) != (None, None)
+    assert saved.anomaly_signal != "temperature" and saved.anomaly_score < 5
+
+
 def test_late_message_does_not_open_alarm(db):
     for seq, rms in ((0, 1.5), (2, 1.5), (3, 0.5), (1, 1.5)):
         save_reading(db, reading(seq, rms))
@@ -86,7 +106,10 @@ def test_concurrent_messages_open_one_alarm(db):
 def test_bad_messages_are_skipped(db):
     ingestor = Ingestor("unused")
     valid = json.loads(reading(0).model_dump_json())
-    for change in ({"rms": float("nan")}, {"rms": -1}, {"seq": "x"}, {"measured_at": "2026-01-01T00:00:00"}):
+    for change in (
+        {"rms": float("nan")}, {"rms": -1}, {"seq": "x"}, {"temperature": 5000}, {"motor_current": -1},
+        {"measured_at": "2026-01-01T00:00:00"},
+    ):
         assert ingestor.process([json.dumps(valid | change).encode()])
     unknown = json.dumps(valid | {"sensor_key": "yok"}).encode()
     good = json.dumps(valid).encode()

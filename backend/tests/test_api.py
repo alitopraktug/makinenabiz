@@ -101,6 +101,38 @@ def test_admin_can_relearn_the_normal_level(client, db, auth):
     assert client.post("/sensors/1/baseline", headers=auth("admin")).status_code == 409
 
 
+def test_early_warning_becomes_a_work_order(client, db, auth):
+    def ask(user="admin", technician=2):
+        return client.post("/sensors/1/inspection", json={"assigned_to": technician}, headers=auth(user))
+
+    for seq in range(22):
+        save_reading(db, reading(seq, temperature=50 if seq < 20 else 70))
+    assert ask().status_code == 409
+    save_reading(db, reading(22, temperature=70))
+    sensor = client.get("/machines", headers=auth("tech")).json()[0]["sensors"][0]
+    assert sensor["signal"] == "temperature"
+    assert ask("tech").status_code == 403
+    assert ask(technician=1).status_code == 422
+    assert client.get("/alarms", headers=auth("tech")).json() == []
+    order = ask()
+    assert order.status_code == 201
+    assert order.json()["reason"] == "Erken uyarı: sıcaklık makinenin normalinden uzaklaştı (son değer 70,0 °C)."
+    assert ask().status_code == 409
+    complete = f"/work-orders/{order.json()['id']}/complete"
+    done = client.post(complete, json={"note": "Fan temizlendi"}, headers=auth("tech"))
+    assert done.status_code == 200
+    client.post("/sensors/1/baseline", headers=auth("admin"))
+    assert ask().status_code == 409
+
+
+def test_only_admin_sets_downtime_cost(client, auth):
+    cost = {"downtime_cost": 12000}
+    assert client.patch("/machines/1", json=cost, headers=auth("tech")).status_code == 403
+    assert client.patch("/machines/1", json={"downtime_cost": -1}, headers=auth("admin")).status_code == 422
+    assert client.patch("/machines/1", json=cost, headers=auth("admin")).json()["downtime_cost"] == 12000
+    assert client.patch("/machines/99", json=cost, headers=auth("admin")).status_code == 404
+
+
 def test_readings_are_paginated(client, db, auth):
     for seq in range(5):
         save_reading(db, reading(seq))

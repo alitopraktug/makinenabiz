@@ -1,6 +1,13 @@
 # MakineNabız
 
-Titreşim verisinden makine arızasını erken fark eden, alarm açan ve bakımı takip eden bir izleme uygulaması.
+Motor, pompa, fan ve dişli kutusu gibi dönen makinelerde arıza belirtisini erken fark eden, nereye bakılacağını söyleyen ve bakımı takip eden bir izleme uygulaması.
+
+| Bakım ekibinin sorusu | MakineNabız'ın cevabı |
+|---|---|
+| Hangi makine bozulmaya başlıyor? | Titreşim, sıcaklık ve motor akımını makinenin kendi normaliyle karşılaştırır |
+| Nereye bakmalıyım? | Sapan ölçüme göre olası nedenleri ve kontrol listesini gösterir |
+| Önce hangisine gitmeliyim? | Aynı durumdaki makineleri saatlik duruş maliyetine göre sıralar |
+| İş yapıldı mı? | Erken uyarıdan veya alarmdan iş verilir, teknisyen notuyla kapanır |
 
 Sensör verisi MQTT ile gelir ve PostgreSQL'e kaydedilir. Titreşim art arda üç ölçümde sınırı aşarsa alarm açılır. Yönetici iş emrini bir teknisyene atar, teknisyen yaptığı işlemi yazıp kapatır. Web paneli bütün bu akışı canlı gösterir.
 
@@ -27,12 +34,27 @@ Simülatör → MQTT (QoS 1) → Veri alma servisi → PostgreSQL → FastAPI �
 
 ## Erken uyarı
 
-Her çalıştırmanın ilk 20 ölçümü makinenin sağlıklı hâli kabul edilir. Sonraki ölçümlerde RMS ve kurtosis bu dönemden kaç standart sapma uzakta, hesaplanır. Art arda üç ölçüm 5 veya üzerindeyse panel "Normalinden sapıyor" der. Bu durum alarm veya iş emri açmaz; onları yalnızca belirlenen sınırlar açar.
+Her çalıştırmanın ilk 20 ölçümü makinenin sağlıklı hâli kabul edilir. Sonraki ölçümlerin bu dönemden kaç standart sapma uzakta olduğu hesaplanır. Art arda üç ölçüm 5 veya üzerindeyse panel "Normalinden sapıyor" der. Bu durum kendiliğinden iş açmaz; yönetici isterse alarmı beklemeden kontrol işi verir.
 
-Kural yapay veriyle seçildi ve NASA'nın gerçek rulman deneylerinde değiştirilmeden denendi:
+| Ölçüm | Hangi yön | Olası nedenlerden bazıları |
+|---|---|---|
+| Titreşim (RMS) | Artış | Dengesizlik, mil ayarsızlığı, gevşek bağlantı |
+| Darbe (kurtosis) | Artış | Rulman veya dişli hasarı, yetersiz yağ |
+| Sıcaklık (isteğe bağlı) | Artış | Yağlama, soğutma, aşırı yük |
+| Motor akımı (isteğe bağlı) | Artış ve düşüş | Sıkışma; kayış kopması, boşa dönme |
+
+Nedenler genel bakım bilgisine dayanan ipuçlarıdır, kesin teşhis değildir.
+
+![Sıcaklık uyarısı ve kontrol listesi](docs/sicaklik-uyarisi.png)
+
+### Gerçek veride
+
+Titreşim kuralı yapay veriyle seçildi ve NASA'nın gerçek rulman deneylerinde değiştirilmeden denendi:
 
 - 2. deneyde bozulan rulman, kayıt bitmeden **72 saat** önce fark edildi. 3. deneyde bu süre 59 saat.
 - 1. deneyde makine uzun bir duruştan sonra farklı titreşti ve kural yanlış uyarı verdi. Bunun için yöneticiye, sağlam bulduğu makinede kullanacağı **Yeni normali öğren** düğmesi eklendi.
+
+Sıcaklık ve akım kuralı şimdiye kadar yalnızca yapay veride denendi. Dişliler için gerçek veri deneyi [hazırlandı](docs/DISLI-DENEYI.md), henüz çalıştırılmadı.
 
 Bütün tablolar ve sınırlar: [gerçek veri sonuçları](docs/SONUCLAR.md).
 
@@ -85,7 +107,15 @@ Ana klasörde, bozulan bir rulmanı taklit etmek için:
 .venv\Scripts\python -m simulator.publish --sensor motor-1-rulman --interval 0.5
 ```
 
-Erken uyarıyı görmek için `--count 100 --stop-after 79`, sağlıklı veri için `--healthy`, IMS verisi için `--ims-dir KLASÖR --channel 1` ekle.
+Erken uyarıyı görmek için `--count 100 --stop-after 79`, sağlıklı veri için `--healthy`, diğer arızalar için `--fault asiri-isinma`, `zorlanma` veya `bosa-donme`, IMS verisi için `--ims-dir KLASÖR --channel 1` ekle.
+
+Kendi sensörünü bağlamak için `makinenabiz/sensors/SENSÖR-ANAHTARI/readings` konusuna bu JSON gönderilir. `temperature` ve `motor_current` isteğe bağlıdır:
+
+```json
+{"sensor_key": "pompa-3-titresim", "run_id": "2026-12-13", "seq": 0, "measured_at": "2026-12-13T09:00:00+03:00",
+ "rms": 0.08, "kurtosis": 3.0, "skewness": 0.0, "peak": 0.3, "crest_factor": 3.7,
+ "temperature": 48.2, "motor_current": 12.1}
+```
 
 ## Model karşılaştırması
 
@@ -112,6 +142,8 @@ Testler gerçek PostgreSQL ve MQTT kullanır; yetkiler, tekrar eden ve bozuk mes
 | 400/sn | ölçülmedi | 400/sn, p95 72 ms |
 | 1000/sn | 184/sn | 423/sn |
 
+Sıcaklık ve akım eklendikten sonra 1000/sn denemesi tekrarlandı ve 725/sn ölçüldü. Fark kod değişikliğinden değil, bilgisayarın o anki yükünden kaynaklanıyor olabilir; bu yüzden tabloda düşük değer bırakıldı.
+
 Hiçbir denemede mesaj kaybolmadı. 1000/sn'de mesajlar sırada bekler ve gecikme saniyelere çıkar; tek sürecin sınırı saniyede yaklaşık 420 ölçümdür. Kazanç, mesaj başına veritabanı gidiş gelişini 7'den 3'e indirmekten ve toplu kayıttan geldi.
 
 Diğer veri alma servisini kapatıp `backend` klasöründe çalıştır:
@@ -123,6 +155,8 @@ $env:PYTHONPATH = ".;.."
 
 ## Sınırlar
 
+- Yükü veya hızı sık değişen makinede akım ve sıcaklık arıza olmadan da değişir. Kural çalışma koşulunu bilmez, bu durumda yanlış uyarı verebilir.
+- Duruş maliyeti yöneticinin girdiği tahmindir; uygulama tasarruf hesabı yapmaz.
 - MQTT broker'ı yerel kullanım içindir; kimlik doğrulama ve TLS yoktur.
 - Beş hatalı girişten sonra aynı adres ve e-posta 15 dakika bekletilir. Sayaç bellektedir; birden fazla API süreci veya ters vekil sunucu varsa ortak bir çözüm gerekir.
 - Isolation Forest canlı sisteme bağlı değildir; panel daha basit olan sapma skorunu kullanır.

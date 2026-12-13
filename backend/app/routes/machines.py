@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..models import Alarm, Machine, Reading, Sensor
-from ..schemas import Limits, MachineIn, MachineOut, ReadingOut, SensorOut
+from ..schemas import CostIn, Limits, MachineIn, MachineOut, ReadingOut, SensorOut
 from ..security import Admin, CurrentUser, Db
 
 router = APIRouter(tags=["machines"])
@@ -15,7 +15,7 @@ router = APIRouter(tags=["machines"])
 
 # Her sensörün son çalıştırmasındaki son ölçümler; halkayı ek istek yapmadan çizmek için.
 TRENDS = text("""
-    SELECT s.id, latest.run_id, recent.trend, recent.scores, recent.age
+    SELECT s.id, latest.run_id, recent.trend, recent.scores, recent.signal, recent.age
     FROM sensors s
     JOIN LATERAL (
         SELECT run_id FROM readings WHERE sensor_id = s.id ORDER BY id DESC LIMIT 1
@@ -24,9 +24,11 @@ TRENDS = text("""
         SELECT array_agg(rms ORDER BY seq) AS trend,
                array_agg(anomaly_score ORDER BY seq)
                    FILTER (WHERE s.baseline_since IS NULL OR received_at > s.baseline_since) AS scores,
+               (array_agg(anomaly_signal ORDER BY seq DESC)
+                   FILTER (WHERE s.baseline_since IS NULL OR received_at > s.baseline_since))[1] AS signal,
                EXTRACT(EPOCH FROM clock_timestamp() - max(received_at))::float AS age
         FROM (
-            SELECT seq, rms, anomaly_score, received_at FROM readings
+            SELECT seq, rms, anomaly_score, anomaly_signal, received_at FROM readings
             WHERE sensor_id = s.id AND run_id = latest.run_id ORDER BY seq DESC LIMIT 72
         ) last_readings
     ) recent ON true
@@ -45,6 +47,7 @@ def machine_views(db: Session, machines: list[Machine]) -> list[dict]:
             "run_id": live.run_id if live else None,
             "trend": live.trend if live else [],
             "scores": (live.scores or [])[-3:] if live else [],
+            "signal": live.signal if live else None,
             "data_age_seconds": max(live.age, 0) if live else None,
         }
 
@@ -54,7 +57,8 @@ def machine_views(db: Session, machines: list[Machine]) -> list[dict]:
 
     return [
         {
-            "id": machine.id, "name": machine.name, "location": machine.location, "status": status(machine),
+            "id": machine.id, "name": machine.name, "location": machine.location,
+            "downtime_cost": machine.downtime_cost, "status": status(machine),
             "sensors": [sensor_view(sensor) for sensor in machine.sensors],
         }
         for machine in machines
@@ -81,7 +85,7 @@ def machines(db: Db, _: CurrentUser):
 
 @router.post("/machines", response_model=MachineOut, status_code=201)
 def create_machine(data: MachineIn, db: Db, _: Admin):
-    machine = Machine(name=data.name, location=data.location)
+    machine = Machine(name=data.name, location=data.location, downtime_cost=data.downtime_cost)
     machine.sensors = [Sensor(**sensor.model_dump()) for sensor in data.sensors]
     db.add(machine)
     try:
@@ -97,6 +101,16 @@ def machine_detail(machine_id: int, db: Db, _: CurrentUser):
     machine = db.get(Machine, machine_id)
     if machine is None:
         raise HTTPException(404, "Makine bulunamadı.")
+    return machine_views(db, [machine])[0]
+
+
+@router.patch("/machines/{machine_id}", response_model=MachineOut)
+def update_cost(machine_id: int, data: CostIn, db: Db, _: Admin):
+    machine = db.get(Machine, machine_id)
+    if machine is None:
+        raise HTTPException(404, "Makine bulunamadı.")
+    machine.downtime_cost = data.downtime_cost
+    db.commit()
     return machine_views(db, [machine])[0]
 
 

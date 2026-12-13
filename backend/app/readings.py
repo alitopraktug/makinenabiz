@@ -2,13 +2,10 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .drift import drift_score
+from .drift import CONSECUTIVE, drift_score
 from .events import publish
 from .models import Alarm, Reading, Sensor
 from .schemas import ReadingIn, ReadingOut
-
-# Tek bir sıçrama yerine art arda gelen ölçümler alarm açar.
-CONSECUTIVE = 3
 
 
 def save_reading(db: Session, data: ReadingIn) -> Reading | None:
@@ -26,11 +23,13 @@ def lock_sensors(db: Session, keys: set[str]) -> dict[str, Sensor]:
 
 def add_reading(db: Session, sensor: Sensor, data: ReadingIn) -> Reading | None:
     """Ölçümü işleme ekler; daha önce kaydedildiyse None döner. Sensör önceden kilitlenmiş olmalı."""
+    score, signal = drift_score(db, sensor, data) or (None, None)
     reading = db.scalar(
         insert(Reading)
         .values(
             sensor_id=sensor.id,
-            anomaly_score=drift_score(db, sensor, data),
+            anomaly_score=score,
+            anomaly_signal=signal,
             **data.model_dump(exclude={"sensor_key"}),
         )
         .on_conflict_do_nothing(constraint="uq_readings_message")
@@ -44,6 +43,7 @@ def add_reading(db: Session, sensor: Sensor, data: ReadingIn) -> Reading | None:
 
 
 def evaluate_alarm(db: Session, sensor: Sensor, reading: Reading) -> None:
+    # Tek bir sıçrama yerine art arda gelen ölçümler alarm açar.
     # Son ölçüm sınırın altındaysa art arda aşım olamaz; sağlıklı veride sorguya gerek kalmaz.
     if reading.rms < sensor.warning_limit:
         return

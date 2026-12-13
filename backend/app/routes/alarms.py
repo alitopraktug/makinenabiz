@@ -4,8 +4,9 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from ..drift import CONSECUTIVE, LIMIT
 from ..events import publish
-from ..models import Alarm, Sensor, User, WorkOrder
+from ..models import Alarm, Reading, Sensor, User, WorkOrder
 from ..schemas import AlarmOut, CompleteIn, WorkOrderIn, WorkOrderOut
 from ..security import Admin, CurrentUser, Db
 
@@ -78,7 +79,11 @@ def create_work_order(alarm_id: int, data: WorkOrderIn, db: Db, admin: Admin):
     alarm = locked_active_alarm(db, alarm_id)
     if alarm.work_order is not None:
         raise HTTPException(409, "Bu alarm için iş emri zaten var.")
-    technician = db.get(User, data.assigned_to)
+    return order_view(assign(db, alarm, data.assigned_to, admin))
+
+
+def assign(db: Session, alarm: Alarm, technician_id: int, admin: User) -> WorkOrder:
+    technician = db.get(User, technician_id)
     if technician is None or technician.role != "technician":
         raise HTTPException(422, "Geçerli bir teknisyen seçin.")
     order = WorkOrder(alarm=alarm, technician=technician)
@@ -88,7 +93,42 @@ def create_work_order(alarm_id: int, data: WorkOrderIn, db: Db, admin: Admin):
     db.flush()
     publish(db, "work_order", work_order_id=order.id)
     db.commit()
-    return order_view(order)
+    return order
+
+
+@router.post("/sensors/{sensor_id}/inspection", response_model=WorkOrderOut, status_code=201)
+def create_inspection(sensor_id: int, data: WorkOrderIn, db: Db, admin: Admin):
+    """Erken uyarıyı, alarm sınırı beklenmeden bakım işine çevirir."""
+    # Veri alma da aynı satırı kilitler; bu sırada ikinci bir alarm açılamaz.
+    sensor = db.scalar(select(Sensor).where(Sensor.id == sensor_id).with_for_update())
+    if sensor is None:
+        raise HTTPException(404, "Sensör bulunamadı.")
+    active = select(Alarm.id).where(Alarm.sensor_id == sensor_id, Alarm.status != "resolved")
+    if db.scalar(active) is not None:
+        raise HTTPException(409, "Bu ölçüm noktası için zaten açık bir iş var.")
+    run = select(Reading.run_id).where(Reading.sensor_id == sensor_id).order_by(Reading.id.desc()).limit(1)
+    query = select(Reading).where(Reading.sensor_id == sensor_id, Reading.run_id == run.scalar_subquery())
+    if sensor.baseline_since is not None:
+        query = query.where(Reading.received_at > sensor.baseline_since)
+    recent = db.scalars(query.order_by(Reading.seq.desc()).limit(CONSECUTIVE)).all()
+    if len(recent) < CONSECUTIVE or any((row.anomaly_score or 0) < LIMIT for row in recent):
+        raise HTTPException(409, "Makine artık normalinden sapmıyor.")
+    alarm = Alarm(sensor=sensor, severity="warning", reason=early_reason(recent[0]))
+    db.add(alarm)
+    return order_view(assign(db, alarm, data.assigned_to, admin))
+
+
+SIGNAL_TEXT = {
+    "rms": ("titreşim", "{:.3f}"), "kurtosis": ("darbe belirtisi", "{:.1f}"),
+    "temperature": ("sıcaklık", "{:.1f} °C"), "motor_current": ("motor akımı", "{:.1f} A"),
+}
+
+
+def early_reason(reading: Reading) -> str:
+    # Sinyal adı eklenmeden önce kaydedilmiş ölçümlerde ad yoktur.
+    name, shape = SIGNAL_TEXT[reading.anomaly_signal or "rms"]
+    value = shape.format(getattr(reading, reading.anomaly_signal or "rms")).replace(".", ",")
+    return f"Erken uyarı: {name} makinenin normalinden uzaklaştı (son değer {value})."
 
 
 @router.get("/work-orders", response_model=list[WorkOrderOut])

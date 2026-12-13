@@ -11,6 +11,12 @@ from .schemas import ReadingIn
 BASELINE = 20
 # Çok durağan sinyalde önemsiz oynamalar büyük sapma gibi görünmesin.
 MIN_SPREAD = 0.02
+# web/lib/state.ts ile aynı: art arda CONSECUTIVE ölçüm bu değerin altına inmezse erken uyarı verilir.
+LIMIT, CONSECUTIVE = 5, 3
+
+SIGNALS = ("rms", "kurtosis", "temperature", "motor_current")
+# Akımın düşmesi de arızadır: kayış kopması veya pompanın boşa dönmesi gibi.
+BOTH_WAYS = {"motor_current"}
 
 
 def deviation(value: float, baseline: list[float]) -> float:
@@ -19,9 +25,9 @@ def deviation(value: float, baseline: list[float]) -> float:
     return (value - mean) / spread
 
 
-def drift_score(db: Session, sensor: Sensor, reading: ReadingIn) -> float | None:
-    """RMS ve kurtosis sapmasının büyüğü; birim, sağlıklı dönemin standart sapmasıdır."""
-    query = select(Reading.rms, Reading.kurtosis).where(
+def drift_score(db: Session, sensor: Sensor, reading: ReadingIn) -> tuple[float, str] | None:
+    """En çok sapan sinyali ve sapmasını verir; birim, sağlıklı dönemin standart sapmasıdır."""
+    query = select(*(getattr(Reading, name) for name in SIGNALS)).where(
         Reading.sensor_id == sensor.id, Reading.run_id == reading.run_id, Reading.seq < reading.seq
     )
     if sensor.baseline_since is not None:
@@ -29,7 +35,12 @@ def drift_score(db: Session, sensor: Sensor, reading: ReadingIn) -> float | None
     baseline = db.execute(query.order_by(Reading.seq).limit(BASELINE)).all()
     if len(baseline) < BASELINE:
         return None
-    return max(
-        deviation(reading.rms, [row.rms for row in baseline]),
-        deviation(reading.kurtosis, [row.kurtosis for row in baseline]),
-    )
+    scores = []
+    for index, name in enumerate(SIGNALS):
+        value, normal = getattr(reading, name), [row[index] for row in baseline]
+        # Sıcaklık ve akım isteğe bağlıdır; normali tam öğrenilmeyen sinyal değerlendirilmez.
+        if value is None or None in normal:
+            continue
+        score = deviation(value, normal)
+        scores.append((abs(score) if name in BOTH_WAYS else score, name))
+    return max(scores)

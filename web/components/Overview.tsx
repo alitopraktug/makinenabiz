@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { number, type Machine } from "@/lib/api";
+import { money, number, type Machine } from "@/lib/api";
+import { ADVICE } from "@/lib/advice";
 import { ago, byUrgency, condition, isDrifting, isSilent, leadSensor, type Live, type Work } from "@/lib/state";
 import { CareAction } from "./Care";
 import { MachineDialog } from "./Forms";
@@ -16,7 +17,7 @@ export function explain(machine: Machine, live: Live) {
   if (isSilent(sensor, live)) return `Son ölçüm ${ago(live.now - live.seenAt[sensor.id])} geldi.`;
   const ratio = value / sensor.warning_limit;
   if (ratio < 1 && isDrifting(sensor)) {
-    return `Henüz alarm sınırında değil (%${Math.round(ratio * 100)}) ama kendi normalinden uzaklaşıyor. Yakında kontrol et.`;
+    return `${ADVICE[sensor.signal ?? "rms"].short} kendi normalinden uzaklaşıyor. Henüz alarm yok, yakında kontrol et.`;
   }
   return ratio >= 1
     ? `Titreşim uyarı sınırının ${number(ratio, 1)} katı.`
@@ -39,12 +40,17 @@ export default function Overview({ machines, live, work }: { machines: Machine[]
   const sorted = [...machines].sort(byUrgency(live));
   const urgent = sorted.filter((machine) => machine.status !== "normal");
   const others = sorted.filter((machine) => machine.status === "normal");
+  const atRisk = machines.filter((machine) => !["normal", "silent"].includes(condition(machine, live)));
+  const cost = atRisk.reduce((sum, machine) => sum + (machine.downtime_cost ?? 0), 0);
   const admin = work.user.role === "admin";
 
   return (
     <>
       <div className="page-head">
-        <h1>{machines.length ? headline(machines, live) : "İlk makineni ekle"}</h1>
+        <div>
+          <h1>{machines.length ? headline(machines, live) : "İlk makineni ekle"}</h1>
+          {cost > 0 && <p className="lead">Uyarı veren {atRisk.length === 1 ? "makine" : `${atRisk.length} makine birden`} durursa saatlik kayıp {atRisk.some((machine) => !machine.downtime_cost) ? "en az" : "yaklaşık"} <b>{money(cost)}</b>.</p>}
+        </div>
         {admin && <button onClick={() => setAdding(true)}>Makine ekle</button>}
       </div>
       {machines.length === 0 && <p className="lead">{admin
@@ -64,6 +70,7 @@ export default function Overview({ machines, live, work }: { machines: Machine[]
               <h2><a href={`#/makine/${machine.id}`}>{machine.name}</a></h2>
               <p>{machine.location}</p>
               <p className="explain">{explain(machine, live)}</p>
+              {machine.downtime_cost ? <p>Durursa saatte {money(machine.downtime_cost)} kayıp.</p> : null}
             </div>
             {alarm && <CareAction alarm={alarm} work={work} />}
           </article>
@@ -82,6 +89,7 @@ export default function Overview({ machines, live, work }: { machines: Machine[]
                   <small>{machine.location}</small>
                   <Status value={condition(machine, live)} />
                   <small>{explain(machine, live)}</small>
+                  {condition(machine, live) === "drift" && machine.downtime_cost ? <small>Durursa saatte {money(machine.downtime_cost)} kayıp.</small> : null}
                 </span>
               </a>
             </li>

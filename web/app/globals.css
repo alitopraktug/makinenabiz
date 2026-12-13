@@ -124,6 +124,7 @@ header :focus-visible { outline-color: #fff; outline-offset: -4px; }
 .faceplate h1 { margin: 8px 0 4px; font-size: clamp(38px, 5.4vw, 62px); }
 .faceplate p { color: var(--paint-text); }
 .faceplate dl { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 30px; margin: 24px 0 18px; }
+.plate-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
 .faceplate dt { font-size: 15px; color: var(--paint-text); }
 .faceplate dd { font-size: 25px; font-weight: 720; line-height: 1.2; }
 .faceplate button { border-color: var(--paint-text); }
@@ -133,11 +134,16 @@ header :focus-visible { outline-color: #fff; outline-offset: -4px; }
 .sensor-pick { max-width: 280px; margin-top: 16px; }
 .sensor-pick select { color: var(--ink); }
 .detail-care { display: grid; grid-template-columns: 1fr minmax(320px, 440px); align-items: center; gap: 32px; margin-top: 18px; padding: 8px 8px 8px 26px; background: var(--sheet); border: 1.5px solid var(--line); border-radius: 8px; }
+.advice { display: grid; grid-template-columns: 1fr minmax(320px, 440px); align-items: center; gap: 32px; margin-top: 18px; padding: 22px 8px 22px 26px; background: var(--sheet); border: 1.5px solid #2a69b8; border-radius: 8px; }
+.advice p { margin-top: 4px; }
+.advice ul { display: grid; gap: 4px; margin: 12px 0; padding-left: 20px; list-style: square; }
+.advice .care { margin-right: 14px; background: var(--page); }
+h3 { margin: 0 0 12px; font-size: 19px; line-height: 1.2; }
 .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 18px 0; }
 .chart { padding: 18px 20px 12px; background: var(--sheet); border: 1.5px solid var(--line); border-radius: 8px; }
 .chart figcaption { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 10px; color: var(--muted); font-size: 15px; }
 .chart figcaption b { display: block; color: var(--ink); font-size: 20px; }
-.chart figcaption strong { color: var(--ink); font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+.chart figcaption strong { color: var(--ink); font-size: 30px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .plot { position: relative; }
 .plot svg { display: block; touch-action: pan-y; }
 .plot text { font-size: 13px; fill: var(--muted); font-variant-numeric: tabular-nums; }
@@ -171,12 +177,12 @@ tr + tr td, tbody td { border-top: 1px solid var(--line); }
 /* Pencereler */
 dialog { width: min(480px, calc(100vw - 28px)); padding: 26px; color: var(--ink); background: var(--sheet); border: 0; border-radius: 8px; }
 dialog::backdrop { background: rgb(24 35 29 / .62); }
-dialog form { display: grid; gap: 17px; margin-top: 14px; }
+dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px; margin-top: 14px; }
 dialog .error { margin: 0; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .hint { font-size: 15px; color: var(--muted); }
 code { font-size: .95em; color: var(--ink); }
-.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog-buttons { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px; }
 
 /* Giriş */
 .login { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: 1.15fr 1fr; }
@@ -215,6 +221,9 @@ code { font-size: .95em; color: var(--ink); }
   .faceplate .ring { max-width: 290px; margin: 0 auto; }
   .detail-care, .jobs > li { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 18px 8px 8px; }
   .detail-care > div:first-child, .job-info { padding: 0 10px; }
+  .advice { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 18px 8px 8px; }
+  .advice > div:first-child { padding: 0 10px; }
+  .advice .care { margin: 0; }
   .charts { grid-template-columns: minmax(0, 1fr); }
   .chart { padding: 16px 14px 10px; }
   .finish .primary { min-height: 54px; }

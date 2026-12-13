@@ -24,6 +24,24 @@ def synthetic(count: int, seed: int = 7, healthy: bool = False) -> Iterator[Snap
         yield start + timedelta(minutes=10 * index), signal
 
 
+def operating_values(count: int, fault: str, seed: int = 7) -> Iterator[dict[str, float]]:
+    """Yapay sıcaklık (°C) ve motor akımı (A). Arıza, titreşimdeki gibi son %40'ta gelişir."""
+    rng = np.random.default_rng(seed)
+    for index in range(count):
+        damage = max(0.0, (index / max(count - 1, 1) - 0.6) / 0.4)
+        temperature, current = 48 + rng.normal(0, 0.4), 12 + rng.normal(0, 0.15)
+        if fault == "rulman":
+            temperature += 10 * damage**2
+        elif fault == "asiri-isinma":
+            temperature += 34 * damage
+        elif fault == "zorlanma":
+            current += 6 * damage
+            temperature += 8 * damage**2
+        elif fault == "bosa-donme":
+            current -= 6 * damage
+        yield {"temperature": round(temperature, 2), "motor_current": round(current, 2)}
+
+
 def ims_files(directory: Path) -> list[tuple[datetime, Path]]:
     """Ölçüm dosyalarını adlarındaki zamana göre sıralar; diğer dosyaları atlar."""
     files = []

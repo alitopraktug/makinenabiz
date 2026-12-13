@@ -1,12 +1,14 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type User = { id: number; name: string; email: string; role: "admin" | "technician" };
-export type Sensor = { id: number; key: string; name: string; warning_limit: number; critical_limit: number; run_id: string | null; trend: number[]; scores: (number | null)[]; data_age_seconds: number | null };
+export type Signal = "rms" | "kurtosis" | "temperature" | "motor_current";
+export type Sensor = { id: number; key: string; name: string; warning_limit: number; critical_limit: number; run_id: string | null; trend: number[]; scores: (number | null)[]; signal: Signal | null; data_age_seconds: number | null };
 export type Status = "normal" | "warning" | "critical";
-export type Machine = { id: number; name: string; location: string; status: Status; sensors: Sensor[] };
+export type Machine = { id: number; name: string; location: string; downtime_cost: number | null; status: Status; sensors: Sensor[] };
 export type Reading = {
   id: number; sensor_id: number; run_id: string; seq: number; measured_at: string;
-  rms: number; kurtosis: number; skewness: number; peak: number; crest_factor: number; anomaly_score: number | null;
+  rms: number; kurtosis: number; skewness: number; peak: number; crest_factor: number; temperature: number | null; motor_current: number | null;
+  anomaly_score: number | null; anomaly_signal: Signal | null;
 };
 export type Alarm = {
   id: number; sensor_id: number; sensor_name: string; machine_id: number; machine_name: string; severity: "warning" | "critical";
@@ -51,6 +53,8 @@ export async function api<T>(path: string, token: string | null, body?: unknown,
 
 export const number = (value: number, digits = 2) =>
   value.toLocaleString("tr-TR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+export const money = (value: number) => `${value.toLocaleString("tr-TR", { maximumFractionDigits: 0 })} TL`;
 
 export const dateTime = (value: string) =>
   new Date(value).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

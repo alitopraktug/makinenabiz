@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 from ml import early_warning
 from ml.evaluate import FIELDS, METHODS, Run, choose_margin, measure
+from ml.extract_gear import extract
+from scipy.io import savemat
 from simulator.features import features
 from simulator.sources import ims, synthetic
 
@@ -43,3 +45,13 @@ def test_early_warning_matches_the_live_rule():
     active = early_warning.warnings(values)
     assert not active[:42].any() and active[42:].all()
     assert not early_warning.warnings(values, (40,)).any()
+
+
+def test_gear_records_are_split_in_running_order(tmp_path):
+    for name, level, size in (("Dry_01h03m", 2, 250_000), ("Dry_00h06m", 1, 100_000)):
+        savemat(tmp_path / f"{name}.mat", {"vib": np.full((size, 1), float(level))})
+    rows = extract(tmp_path, "vib")
+    assert [row["rms"] for row in rows] == [1, 2, 2]
+    assert [row["measured_at"][11:19] for row in rows] == ["00:06:00", "01:03:00", "01:03:01"]
+    with pytest.raises(KeyError, match="--list"):
+        extract(tmp_path, "yok")

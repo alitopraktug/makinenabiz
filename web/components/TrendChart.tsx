@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { dateTime, number, type Reading } from "@/lib/api";
+import { dateTime, number, type Reading, type Signal } from "@/lib/api";
 
 type Limit = { label: string; value: number; kind: "warning" | "critical" };
-type Props = { title: string; note: string; readings: Reading[]; field: "rms" | "kurtosis"; digits: number; limits?: Limit[] };
+type Props = { title: string; note: string; readings: Reading[]; field: Signal; digits: number; unit?: string; limits?: Limit[] };
 
 const HEIGHT = 220;
 const PAD = { top: 12, right: 12, bottom: 26, left: 46 };
@@ -14,7 +14,8 @@ function niceStep(max: number) {
   return [1, 2, 5, 10].map((factor) => factor * power).find((step) => max / step <= 4.01)!;
 }
 
-export default function TrendChart({ title, note, readings, field, digits, limits = [] }: Props) {
+export default function TrendChart({ title, note, readings: all, field, digits, unit = "", limits = [] }: Props) {
+  const readings = all.filter((reading) => reading[field] !== null);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [active, setActive] = useState<number | null>(null);
@@ -25,7 +26,7 @@ export default function TrendChart({ title, note, readings, field, digits, limit
     return () => observer.disconnect();
   }, []);
 
-  const values = readings.map((reading) => reading[field]);
+  const values = readings.map((reading) => reading[field]!);
   const top = Math.max(...values, ...limits.map((limit) => limit.value), 0.01) * 1.1;
   const step = niceStep(top);
   const ticks = Array.from({ length: Math.floor(top / step) + 1 }, (_, index) => index * step);
@@ -49,7 +50,7 @@ export default function TrendChart({ title, note, readings, field, digits, limit
 
   return (
     <figure className="chart" ref={box}>
-      <figcaption><span><b>{title}</b>{note}</span><strong>{values.length ? number(values.at(-1)!, digits) : "–"}</strong></figcaption>
+      <figcaption><span><b>{title}</b>{note}</span><strong>{values.length ? number(values.at(-1)!, digits) + unit : "–"}</strong></figcaption>
       {readings.length === 0 ? <p className="lead">Sensör veri gönderdiğinde grafik burada başlayacak.</p> : (
         <div className="plot">
           <svg width={width} height={HEIGHT} role="img" tabIndex={0} aria-label={`${title} grafiği, ${readings.length} ölçüm`}
@@ -74,7 +75,7 @@ export default function TrendChart({ title, note, readings, field, digits, limit
           </svg>
           {selected !== null && (
             <div className="tooltip" style={{ left: Math.min(Math.max(x(selected), 70), width - 70) }}>
-              <strong>{number(values[selected], digits)}</strong>{dateTime(readings[selected].measured_at)}
+              <strong>{number(values[selected], digits)}{unit}</strong>{dateTime(readings[selected].measured_at)}
             </div>
           )}
         </div>

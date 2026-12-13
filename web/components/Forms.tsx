@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Sensor } from "@/lib/api";
+import type { Machine, Sensor } from "@/lib/api";
 import type { Act } from "@/lib/state";
 import Dialog from "./Dialog";
 
@@ -23,6 +23,18 @@ function LimitFields({ sensor }: { sensor?: Sensor }) {
       <label>Kritik sınır<input name="critical" inputMode="decimal" defaultValue={text(sensor?.critical_limit)} placeholder="0,25" required /></label>
     </div>
   );
+}
+
+/** Boş alan null olur; geçersiz sayı NaN döner. */
+function readCost(form: FormData) {
+  const text = String(form.get("cost")).replace(/\s|\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
+  return text === "" ? null : Number(text);
+}
+const costError = (cost: number | null) =>
+  cost === null || (cost >= 0 && cost <= 1e9) ? "" : "Duruş maliyetini sayı olarak yaz. Örnek: 12.000";
+
+function CostField({ machine }: { machine?: Machine }) {
+  return <label>Bir saat durursa kayıp (TL, isteğe bağlı)<input name="cost" inputMode="decimal" placeholder="12.000" defaultValue={machine?.downtime_cost?.toLocaleString("tr-TR")} /></label>;
 }
 
 function useSave(onClose: () => void) {
@@ -70,6 +82,24 @@ export function LimitsDialog({ sensor, act, onClose }: { sensor: Sensor; act: Ac
   );
 }
 
+export function CostDialog({ machine, act, onClose }: { machine: Machine; act: Act; onClose: () => void }) {
+  const { error, busy, save } = useSave(onClose);
+  return (
+    <Dialog title="Duruş maliyeti" onClose={onClose}>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const cost = readCost(new FormData(event.currentTarget));
+        save(costError(cost), () => act(`/machines/${machine.id}`, { downtime_cost: cost }, "PATCH"));
+      }}>
+        <p>Aynı anda birden fazla makine uyarı verirse, durması en pahalı olan önce gösterilir.</p>
+        <CostField machine={machine} />
+        {error && <p className="error" role="alert">{error}</p>}
+        <Buttons busy={busy} label="Maliyeti kaydet" onClose={onClose} />
+      </form>
+    </Dialog>
+  );
+}
+
 export function RelearnDialog({ sensor, act, onClose }: { sensor: Sensor; act: Act; onClose: () => void }) {
   const { error, busy, save } = useSave(onClose);
   return (
@@ -78,7 +108,7 @@ export function RelearnDialog({ sensor, act, onClose }: { sensor: Sensor; act: A
         event.preventDefault();
         save("", () => act(`/sensors/${sensor.id}/baseline`, {}));
       }}>
-        <p>Bunu makineyi kontrol edip sağlam bulduysan kullan. Örneğin yük, hız veya parça değiştiyse titreşim kalıcı olarak farklı olabilir.</p>
+        <p>Bunu makineyi kontrol edip sağlam bulduysan kullan. Örneğin yük, hız veya parça değiştiyse ölçümler kalıcı olarak farklı olabilir.</p>
         <p>Sistem sonraki 20 ölçümü normal kabul eder. Alarm sınırları değişmez.</p>
         {error && <p className="error" role="alert">{error}</p>}
         <Buttons busy={busy} label="Makine sağlam, yeniden öğren" onClose={onClose} />
@@ -97,8 +127,9 @@ export function MachineDialog({ act, onClose }: { act: Act; onClose: () => void 
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         const [warning, critical] = [read(form, "warning"), read(form, "critical")];
-        save(key ? limitsError(warning, critical) : "Makine adında en az bir harf veya rakam olmalı.", () => act("/machines", {
-          name, location: form.get("location"),
+        const cost = readCost(form);
+        save(key ? limitsError(warning, critical) || costError(cost) : "Makine adında en az bir harf veya rakam olmalı.", () => act("/machines", {
+          name, location: form.get("location"), downtime_cost: cost,
           sensors: [{ key: `${key}-titresim`, name: form.get("sensor"), warning_limit: warning, critical_limit: critical }],
         }));
       }}>
@@ -106,6 +137,7 @@ export function MachineDialog({ act, onClose }: { act: Act; onClose: () => void 
         <label>Bulunduğu yer<input name="location" maxLength={100} placeholder="Üretim hattı A" required /></label>
         <label>Ölçüm noktası<input name="sensor" maxLength={100} defaultValue="Rulman titreşimi" required /></label>
         <LimitFields />
+        <CostField />
         <p className="hint">Sınırlar için makine üreticisinin değerlerini kullan.{key && <> Sensör anahtarı <code>{key}-titresim</code> olacak.</>}</p>
         {error && <p className="error" role="alert">{error}</p>}
         <Buttons busy={busy} label="Makineyi ekle" onClose={onClose} />

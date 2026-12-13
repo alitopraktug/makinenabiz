@@ -5,7 +5,7 @@ import { dateTime, type Alarm, type WorkOrder } from "@/lib/api";
 import type { Work } from "@/lib/state";
 import Status from "./Status";
 
-const QUICK_NOTES = ["Rulman değiştirildi", "Yağlama yapıldı", "Mil ayarı yapıldı", "Bağlantılar sıkıldı"];
+const QUICK_NOTES = ["Rulman değiştirildi", "Yağlama yapıldı", "Soğutma temizlendi", "Mil ayarı yapıldı", "Bağlantılar sıkıldı"];
 const STEPS = ["Alarm açıldı", "Teknisyene verildi", "Bakım tamamlandı"];
 
 /** Alarmın bakım yolculuğu ve o anda yapılacak tek sıradaki iş. */
@@ -25,7 +25,7 @@ export function CareAction({ alarm, work }: { alarm: Alarm; work: Work }) {
 }
 
 function NextStep({ alarm, order, work }: { alarm: Alarm; order?: WorkOrder; work: Work }) {
-  const { user, technicians, act } = work;
+  const { user, act } = work;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
@@ -52,22 +52,30 @@ function NextStep({ alarm, order, work }: { alarm: Alarm; order?: WorkOrder; wor
     return <p className="waiting">{order ? `${order.technician_name} bu işle ilgileniyor.` : "Bu iş başka bir teknisyene verildi."}</p>;
   }
   if (user.role === "admin") {
-    if (technicians.length === 0) return <p className="waiting">İşi verebileceğin bir teknisyen hesabı yok.</p>;
-    return (
-      <form className="assign" onSubmit={(event) => {
-        event.preventDefault();
-        run(`/alarms/${alarm.id}/work-orders`, { assigned_to: Number(new FormData(event.currentTarget).get("technician")) });
-      }}>
-        <label>Kim ilgilensin?
-          <select name="technician">{technicians.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>
-        </label>
-        <button className="primary" disabled={busy}>İşi ver</button>
-      </form>
-    );
+    return <AssignForm path={`/alarms/${alarm.id}/work-orders`} label="İşi ver" work={work} />;
   }
   return alarm.status === "open"
     ? <button className="primary" disabled={busy} onClick={() => run(`/alarms/${alarm.id}/acknowledge`)}>Alarmı gördüm</button>
     : <p className="waiting">Alarm görüldü. Yöneticinin işi vermesi bekleniyor.</p>;
+}
+
+export function AssignForm({ path, label, work }: { path: string; label: string; work: Work }) {
+  const [busy, setBusy] = useState(false);
+  if (work.technicians.length === 0) return <p className="waiting">İşi verebileceğin bir teknisyen hesabı yok.</p>;
+  return (
+    <form className="assign" onSubmit={async (event) => {
+      event.preventDefault();
+      const assigned_to = Number(new FormData(event.currentTarget).get("technician"));
+      setBusy(true);
+      await work.act(path, { assigned_to });
+      setBusy(false);
+    }}>
+      <label>Kim ilgilensin?
+        <select name="technician">{work.technicians.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>
+      </label>
+      <button className="primary" disabled={busy}>{label}</button>
+    </form>
+  );
 }
 
 export default function CarePage({ work }: { work: Work }) {

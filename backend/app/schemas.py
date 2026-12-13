@@ -47,7 +47,11 @@ class SensorIn(Limits):
     name: Name
 
 
-class MachineIn(BaseModel):
+class CostIn(BaseModel):
+    downtime_cost: Annotated[float, Field(ge=0, le=1_000_000_000)] | None = None
+
+
+class MachineIn(CostIn):
     name: Name
     location: Name
     sensors: list[SensorIn] = Field(min_length=1, max_length=20)
@@ -65,6 +69,7 @@ class SensorLiveOut(SensorOut):
     run_id: str | None
     trend: list[float]
     scores: list[float | None]
+    signal: str | None
     data_age_seconds: float | None
 
 
@@ -72,6 +77,7 @@ class MachineOut(Out):
     id: int
     name: str
     location: str
+    downtime_cost: float | None
     status: Literal["normal", "warning", "critical"]
     sensors: list[SensorLiveOut]
 
@@ -86,6 +92,8 @@ class ReadingIn(BaseModel):
     skewness: Number
     peak: NonNegative
     crest_factor: NonNegative
+    temperature: Annotated[float, Field(ge=-100, le=1000)] | None = None
+    motor_current: NonNegative | None = None
 
 
 class ReadingOut(Out):
@@ -99,7 +107,10 @@ class ReadingOut(Out):
     skewness: float
     peak: float
     crest_factor: float
+    temperature: float | None
+    motor_current: float | None
     anomaly_score: float | None
+    anomaly_signal: str | None
 
 
 class AlarmOut(BaseModel):
