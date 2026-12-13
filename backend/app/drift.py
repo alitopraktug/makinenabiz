@@ -14,9 +14,8 @@ MIN_SPREAD = 0.02
 # web/lib/state.ts ile aynı: art arda CONSECUTIVE ölçüm bu değerin altına inmezse erken uyarı verilir.
 LIMIT, CONSECUTIVE = 5, 3
 
-SIGNALS = ("rms", "kurtosis", "temperature", "motor_current")
-# Akımın düşmesi de arızadır: kayış kopması veya pompanın boşa dönmesi gibi.
-BOTH_WAYS = {"motor_current"}
+# 1: artış, -1: düşüş, 0: iki yön de arıza belirtisidir. Akım, kayış koparsa veya pompa boşa dönerse düşer.
+SIGNALS = {"rms": 1, "kurtosis": 1, "temperature": 1, "motor_current": 0, "pressure": -1}
 
 
 def deviation(value: float, baseline: list[float]) -> float:
@@ -36,11 +35,11 @@ def drift_score(db: Session, sensor: Sensor, reading: ReadingIn) -> tuple[float,
     if len(baseline) < BASELINE:
         return None
     scores = []
-    for index, name in enumerate(SIGNALS):
+    for index, (name, direction) in enumerate(SIGNALS.items()):
         value, normal = getattr(reading, name), [row[index] for row in baseline]
-        # Sıcaklık ve akım isteğe bağlıdır; normali tam öğrenilmeyen sinyal değerlendirilmez.
+        # Her makinede her ölçüm bulunmaz; normali tam öğrenilmeyen sinyal değerlendirilmez.
         if value is None or None in normal:
             continue
         score = deviation(value, normal)
-        scores.append((abs(score) if name in BOTH_WAYS else score, name))
-    return max(scores)
+        scores.append((score * direction if direction else abs(score), name))
+    return max(scores, default=None)

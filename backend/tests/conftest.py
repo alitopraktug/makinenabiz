@@ -67,6 +67,6 @@ def reading(seq: int, rms: float = 0.5, **changes) -> ReadingIn:
     values = {
         "sensor_key": "motor", "run_id": "run-1", "seq": seq,
         "measured_at": datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=seq),
-        "rms": rms, "kurtosis": 3, "skewness": 0, "peak": rms * 3, "crest_factor": 3,
+        "rms": rms, "kurtosis": 3, "skewness": 0, "peak": (rms or 0) * 3, "crest_factor": 3,
     }
     return ReadingIn(**(values | changes))

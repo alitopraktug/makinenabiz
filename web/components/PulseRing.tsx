@@ -1,7 +1,8 @@
-import { number } from "@/lib/api";
+import { number, type Sensor } from "@/lib/api";
+import { limitText, valueText } from "@/lib/measures";
 import { TREND } from "@/lib/state";
 
-type Props = { values: number[]; warning: number; critical: number; silent?: boolean; className?: string };
+type Props = { values: number[]; warning: number; critical: number; measure?: Sensor["measure"]; silent?: boolean; className?: string };
 
 const INNER = 37;
 const CRITICAL = 76;
@@ -10,9 +11,9 @@ const STEP = (2 * Math.PI * 0.955) / (TREND - 1);
 
 /**
  * Son ölçümleri rulman kesiti gibi bir halkaya sarar. Saat yönünde ilerler, en yeni ölçüm en üsttedir.
- * Sağlıklı makinede iz düzgün bir dairedir; titreşim arttıkça dışarı taşar.
+ * Sağlıklı makinede iz düzgün bir dairedir; ölçüm arttıkça dışarı taşar.
  */
-export default function PulseRing({ values, warning, critical, silent = false, className = "" }: Props) {
+export default function PulseRing({ values, warning, critical, measure = "rms", silent = false, className = "" }: Props) {
   const radius = (value: number) => Math.min(INNER + (value / critical) * (CRITICAL - INNER), OUTER);
   const points = values.slice(-TREND).map((value, index, list) => {
     const angle = -(list.length - 1 - index) * STEP;
@@ -23,7 +24,7 @@ export default function PulseRing({ values, warning, critical, silent = false, c
   const level = silent || latest === undefined ? "silent" : latest >= critical ? "critical" : latest >= warning ? "warning" : "normal";
   const label = latest === undefined
     ? "Henüz ölçüm yok"
-    : `Son titreşim ${number(latest, 3)}. Uyarı sınırı ${number(warning)}, kritik sınır ${number(critical)}.`;
+    : `Son ölçüm ${valueText(latest, measure)}. Uyarı sınırı ${limitText(warning, measure)}, kritik sınır ${limitText(critical, measure)}.`;
 
   return (
     <svg className={`ring ${level} ${className}`} viewBox="0 0 200 200" role="img" aria-label={label}>

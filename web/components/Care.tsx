@@ -91,7 +91,7 @@ export default function CarePage({ work }: { work: Work }) {
   return (
     <>
       <h1>{title}</h1>
-      {alarms.length === 0 && <p className="lead">Bir makinenin titreşimi sınırı aşarsa işi burada göreceksin.</p>}
+      {alarms.length === 0 && <p className="lead">Bir makine alarm sınırını aşarsa işi burada göreceksin.</p>}
       <ul className="jobs">
         {sorted.map((alarm) => (
           <li key={alarm.id} className={alarm.severity}>

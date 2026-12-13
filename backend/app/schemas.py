@@ -8,6 +8,8 @@ Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 Number = Annotated[float, Field(allow_inf_nan=False)]
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 NonNegative = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+Measure = Literal["rms", "temperature", "motor_current"]
+VIBRATION = ("rms", "kurtosis", "skewness", "peak", "crest_factor")
 
 
 class Out(BaseModel):
@@ -45,6 +47,7 @@ class Limits(BaseModel):
 class SensorIn(Limits):
     key: Key
     name: Name
+    measure: Measure = "rms"
 
 
 class CostIn(BaseModel):
@@ -61,6 +64,7 @@ class SensorOut(Out):
     id: int
     key: str
     name: str
+    measure: Measure
     warning_limit: float
     critical_limit: float
 
@@ -87,13 +91,23 @@ class ReadingIn(BaseModel):
     run_id: str = Field(min_length=1, max_length=64, pattern=r"^[\w.-]+$")
     seq: int = Field(ge=0, le=2_147_483_647)
     measured_at: AwareDatetime
-    rms: NonNegative
-    kurtosis: Number
-    skewness: Number
-    peak: NonNegative
-    crest_factor: NonNegative
+    rms: NonNegative | None = None
+    kurtosis: Number | None = None
+    skewness: Number | None = None
+    peak: NonNegative | None = None
+    crest_factor: NonNegative | None = None
     temperature: Annotated[float, Field(ge=-100, le=1000)] | None = None
     motor_current: NonNegative | None = None
+    pressure: NonNegative | None = None
+
+    @model_validator(mode="after")
+    def something_measured(self):
+        missing = [getattr(self, name) is None for name in VIBRATION]
+        if any(missing) and not all(missing):
+            raise ValueError("Titreşim değerleri ya birlikte gönderilmeli ya da hiç gönderilmemeli.")
+        if all(missing) and self.temperature is None and self.motor_current is None and self.pressure is None:
+            raise ValueError("En az bir ölçüm gönderilmeli.")
+        return self
 
 
 class ReadingOut(Out):
@@ -102,13 +116,14 @@ class ReadingOut(Out):
     run_id: str
     seq: int
     measured_at: datetime
-    rms: float
-    kurtosis: float
-    skewness: float
-    peak: float
-    crest_factor: float
+    rms: float | None
+    kurtosis: float | None
+    skewness: float | None
+    peak: float | None
+    crest_factor: float | None
     temperature: float | None
     motor_current: float | None
+    pressure: float | None
     anomaly_score: float | None
     anomaly_signal: str | None
 

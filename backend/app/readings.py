@@ -7,6 +7,17 @@ from .events import publish
 from .models import Alarm, Reading, Sensor
 from .schemas import ReadingIn, ReadingOut
 
+SIGNAL_TEXT = {
+    "rms": ("Titreşim", "{:.3f}"), "kurtosis": ("Darbe belirtisi", "{:.1f}"),
+    "temperature": ("Sıcaklık", "{:.1f} °C"), "motor_current": ("Motor akımı", "{:.1f} A"),
+    "pressure": ("Basınç", "{:.1f} bar"),
+}
+
+
+def describe(signal: str, value: float) -> tuple[str, str]:
+    name, shape = SIGNAL_TEXT[signal]
+    return name, shape.format(value).replace(".", ",")
+
 
 def save_reading(db: Session, data: ReadingIn) -> Reading | None:
     """Tek ölçümü ekler ve işlemi tamamlar."""
@@ -45,7 +56,9 @@ def add_reading(db: Session, sensor: Sensor, data: ReadingIn) -> Reading | None:
 def evaluate_alarm(db: Session, sensor: Sensor, reading: Reading) -> None:
     # Tek bir sıçrama yerine art arda gelen ölçümler alarm açar.
     # Son ölçüm sınırın altındaysa art arda aşım olamaz; sağlıklı veride sorguya gerek kalmaz.
-    if reading.rms < sensor.warning_limit:
+    # Sınırın ait olduğu ölçüm bu mesajda yoksa alarm değerlendirilmez.
+    value = getattr(reading, sensor.measure)
+    if value is None or value < sensor.warning_limit:
         return
     last_resolved = db.scalar(
         select(Alarm.resolved_at)
@@ -53,7 +66,10 @@ def evaluate_alarm(db: Session, sensor: Sensor, reading: Reading) -> None:
         .order_by(Alarm.resolved_at.desc())
         .limit(1)
     )
-    query = select(Reading).where(Reading.sensor_id == sensor.id, Reading.run_id == reading.run_id)
+    column = getattr(Reading, sensor.measure)
+    query = select(Reading).where(
+        Reading.sensor_id == sensor.id, Reading.run_id == reading.run_id, column.is_not(None)
+    )
     if last_resolved is not None:
         query = query.where(Reading.received_at > last_resolved)
     recent = db.scalars(query.order_by(Reading.seq.desc()).limit(CONSECUTIVE)).all()
@@ -61,13 +77,14 @@ def evaluate_alarm(db: Session, sensor: Sensor, reading: Reading) -> None:
     if len(recent) < CONSECUTIVE or recent[0].id != reading.id:
         return
 
-    lowest = min(item.rms for item in recent)
+    lowest = min(getattr(item, sensor.measure) for item in recent)
     if lowest < sensor.warning_limit:
         return
     severity = "critical" if lowest >= sensor.critical_limit else "warning"
     limit = sensor.critical_limit if severity == "critical" else sensor.warning_limit
-    shown_limit, shown_value = (text.replace(".", ",") for text in (f"{limit:g}", f"{reading.rms:.3f}"))
-    reason = f"RMS art arda {CONSECUTIVE} ölçümde {shown_limit} sınırını aştı (son değer {shown_value})."
+    shown_limit = f"{limit:g}".replace(".", ",")
+    name, shown_value = describe(sensor.measure, value)
+    reason = f"{name} art arda {CONSECUTIVE} ölçümde {shown_limit} sınırını aştı (son değer {shown_value})."
 
     active = db.scalar(select(Alarm).where(Alarm.sensor_id == sensor.id, Alarm.status != "resolved"))
     if active is None:

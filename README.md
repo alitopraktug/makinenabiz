@@ -1,17 +1,17 @@
 # MakineNabız
 
-Motor, pompa, fan ve dişli kutusu gibi dönen makinelerde arıza belirtisini erken fark eden, nereye bakılacağını söyleyen ve bakımı takip eden bir izleme uygulaması.
+Motor, pompa, fan ve kompresör gibi makinelerde arıza belirtisini erken fark eden, nereye bakılacağını söyleyen ve bakımı takip eden bir izleme uygulaması.
 
 | Bakım ekibinin sorusu | MakineNabız'ın cevabı |
 |---|---|
-| Hangi makine bozulmaya başlıyor? | Titreşim, sıcaklık ve motor akımını makinenin kendi normaliyle karşılaştırır |
+| Hangi makine bozulmaya başlıyor? | Titreşim, sıcaklık, motor akımı ve basıncı makinenin kendi normaliyle karşılaştırır |
 | Nereye bakmalıyım? | Sapan ölçüme göre olası nedenleri ve kontrol listesini gösterir |
 | Önce hangisine gitmeliyim? | Aynı durumdaki makineleri saatlik duruş maliyetine göre sıralar |
 | İş yapıldı mı? | Erken uyarıdan veya alarmdan iş verilir, teknisyen notuyla kapanır |
 
-Sensör verisi MQTT ile gelir ve PostgreSQL'e kaydedilir. Titreşim art arda üç ölçümde sınırı aşarsa alarm açılır. Yönetici iş emrini bir teknisyene atar, teknisyen yaptığı işlemi yazıp kapatır. Web paneli bütün bu akışı canlı gösterir.
+Sensör verisi MQTT ile gelir ve PostgreSQL'e kaydedilir. Seçilen ölçüm art arda üç ölçümde sınırı aşarsa alarm açılır. Yönetici iş emrini bir teknisyene atar, teknisyen yaptığı işlemi yazıp kapatır. Web paneli bütün bu akışı canlı gösterir.
 
-> Gerçek bir fabrikaya bağlı değildir. Veriler yapay sinyalden veya IMS/NASA rulman veri setinden gelir.
+> Gerçek bir fabrikaya bağlı değildir. Veriler yapay sinyalden, NASA rulman deneylerinden veya MetroPT-3 kompresör kaydından gelir.
 
 ![Makineler ekranı](docs/makineler.png)
 
@@ -38,10 +38,11 @@ Her çalıştırmanın ilk 20 ölçümü makinenin sağlıklı hâli kabul edili
 
 | Ölçüm | Hangi yön | Olası nedenlerden bazıları |
 |---|---|---|
-| Titreşim (RMS) | Artış | Dengesizlik, mil ayarsızlığı, gevşek bağlantı |
-| Darbe (kurtosis) | Artış | Rulman veya dişli hasarı, yetersiz yağ |
+| Titreşim (RMS, isteğe bağlı) | Artış | Dengesizlik, mil ayarsızlığı, gevşek bağlantı |
+| Darbe (kurtosis, isteğe bağlı) | Artış | Rulman veya dişli hasarı, yetersiz yağ |
 | Sıcaklık (isteğe bağlı) | Artış | Yağlama, soğutma, aşırı yük |
-| Motor akımı (isteğe bağlı) | Artış ve düşüş | Sıkışma; kayış kopması, boşa dönme |
+| Motor akımı (isteğe bağlı) | Artış ve düşüş | Sıkışma, hava kaçağı; kayış kopması, boşa dönme |
+| Basınç (isteğe bağlı) | Düşüş | Kaçak, tıkalı filtre, yıpranmış valf |
 
 Nedenler genel bakım bilgisine dayanan ipuçlarıdır, kesin teşhis değildir.
 
@@ -54,7 +55,11 @@ Titreşim kuralı yapay veriyle seçildi ve NASA'nın gerçek rulman deneylerind
 - 2. deneyde bozulan rulman, kayıt bitmeden **72 saat** önce fark edildi. 3. deneyde bu süre 59 saat.
 - 1. deneyde makine uzun bir duruştan sonra farklı titreşti ve kural yanlış uyarı verdi. Bunun için yöneticiye, sağlam bulduğu makinede kullanacağı **Yeni normali öğren** düğmesi eklendi.
 
-Sıcaklık ve akım kuralı şimdiye kadar yalnızca yapay veride denendi. Dişliler için gerçek veri deneyi [hazırlandı](docs/DISLI-DENEYI.md), henüz çalıştırılmadı.
+**Çalışan bir makinede sonuç daha zayıf.** Aynı kural, bir metro treninin kompresöründe motor akımı, sıcaklık ve basınçla sınandı. Deney kuralları sonuçtan önce yazıldı. Dört hava kaçağının dördü de fark edildi, ama üçünde uyarı arıza başladıktan 2,5-3 saat sonra geldi ve ayda 4,2 yanlış uyarı çıktı. Ayrıntılar ve nedenleri: [kompresör deneyi](docs/KOMPRESOR-DENEYI.md).
+
+![Gerçek hava kaçağı panelde](docs/kompresor.png)
+
+Dişliler için gerçek veri deneyi [hazırlandı](docs/DISLI-DENEYI.md), henüz çalıştırılmadı.
 
 Bütün tablolar ve sınırlar: [gerçek veri sonuçları](docs/SONUCLAR.md).
 
@@ -109,12 +114,12 @@ Ana klasörde, bozulan bir rulmanı taklit etmek için:
 
 Erken uyarıyı görmek için `--count 100 --stop-after 79`, sağlıklı veri için `--healthy`, diğer arızalar için `--fault asiri-isinma`, `zorlanma` veya `bosa-donme`, IMS verisi için `--ims-dir KLASÖR --channel 1` ekle.
 
-Kendi sensörünü bağlamak için `makinenabiz/sensors/SENSÖR-ANAHTARI/readings` konusuna bu JSON gönderilir. `temperature` ve `motor_current` isteğe bağlıdır:
+Kendi sensörünü bağlamak için `makinenabiz/sensors/SENSÖR-ANAHTARI/readings` konusuna bu JSON gönderilir. Titreşimin beş değeri birlikte gönderilir veya hiç gönderilmez. `temperature` (°C), `motor_current` (A) ve `pressure` (bar) isteğe bağlıdır; en az bir ölçüm olmalıdır:
 
 ```json
 {"sensor_key": "pompa-3-titresim", "run_id": "2026-12-13", "seq": 0, "measured_at": "2026-12-13T09:00:00+03:00",
  "rms": 0.08, "kurtosis": 3.0, "skewness": 0.0, "peak": 0.3, "crest_factor": 3.7,
- "temperature": 48.2, "motor_current": 12.1}
+ "temperature": 48.2, "motor_current": 12.1, "pressure": 6.4}
 ```
 
 ## Model karşılaştırması
@@ -155,6 +160,8 @@ $env:PYTHONPATH = ".;.."
 
 ## Sınırlar
 
+- Erken uyarı her arızayı önceden bildirmez. Birden başlayan arızalar ancak başladıktan sonra görülür.
+- Alarm sınırı titreşim, sıcaklık veya akımın artışına koyulabilir; basınç yalnızca erken uyarıda kullanılır.
 - Yükü veya hızı sık değişen makinede akım ve sıcaklık arıza olmadan da değişir. Kural çalışma koşulunu bilmez, bu durumda yanlış uyarı verebilir.
 - Duruş maliyeti yöneticinin girdiği tahmindir; uygulama tasarruf hesabı yapmaz.
 - MQTT broker'ı yerel kullanım içindir; kimlik doğrulama ve TLS yoktur.

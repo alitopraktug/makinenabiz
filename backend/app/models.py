@@ -36,12 +36,15 @@ class Sensor(Base):
     __tablename__ = "sensors"
     __table_args__ = (
         CheckConstraint("warning_limit > 0 AND critical_limit > warning_limit", name="ck_sensors_limits"),
+        CheckConstraint("measure IN ('rms', 'temperature', 'motor_current')", name="ck_sensors_measure"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     machine_id: Mapped[int] = mapped_column(ForeignKey("machines.id"), index=True)
     key: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(100))
+    # Alarm sınırlarının ve nabız halkasının ait olduğu ölçüm.
+    measure: Mapped[str] = mapped_column(String(20), server_default="rms")
     warning_limit: Mapped[float]
     critical_limit: Mapped[float]
     # Yönetici makineyi sağlıklı bulursa normal, bu andan sonraki ölçümlerden yeniden öğrenilir.
@@ -63,13 +66,14 @@ class Reading(Base):
     seq: Mapped[int]
     measured_at: Mapped[datetime]
     received_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
-    rms: Mapped[float]
-    kurtosis: Mapped[float]
-    skewness: Mapped[float]
-    peak: Mapped[float]
-    crest_factor: Mapped[float]
+    rms: Mapped[float | None]
+    kurtosis: Mapped[float | None]
+    skewness: Mapped[float | None]
+    peak: Mapped[float | None]
+    crest_factor: Mapped[float | None]
     temperature: Mapped[float | None]
     motor_current: Mapped[float | None]
+    pressure: Mapped[float | None]
     anomaly_score: Mapped[float | None]
     anomaly_signal: Mapped[str | None] = mapped_column(String(20))
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { money, number, type Machine } from "@/lib/api";
 import { ADVICE } from "@/lib/advice";
+import { MEASURES } from "@/lib/measures";
 import { ago, byUrgency, condition, isDrifting, isSilent, leadSensor, type Live, type Work } from "@/lib/state";
 import { CareAction } from "./Care";
 import { MachineDialog } from "./Forms";
@@ -20,8 +21,8 @@ export function explain(machine: Machine, live: Live) {
     return `${ADVICE[sensor.signal ?? "rms"].short} kendi normalinden uzaklaşıyor. Henüz alarm yok, yakında kontrol et.`;
   }
   return ratio >= 1
-    ? `Titreşim uyarı sınırının ${number(ratio, 1)} katı.`
-    : `Titreşim uyarı sınırının %${Math.round(ratio * 100)} seviyesinde.`;
+    ? `${MEASURES[sensor.measure].name} uyarı sınırının ${number(ratio, 1)} katı.`
+    : `${MEASURES[sensor.measure].name} uyarı sınırının %${Math.round(ratio * 100)} seviyesinde.`;
 }
 
 function headline(machines: Machine[], live: Live) {
@@ -63,7 +64,7 @@ export default function Overview({ machines, live, work }: { machines: Machine[]
         return (
           <article key={machine.id} className="urgent">
             <a className="urgent-ring" href={`#/makine/${machine.id}`} aria-label={`${machine.name} ayrıntıları`}>
-              <PulseRing values={sensor.trend} warning={sensor.warning_limit} critical={sensor.critical_limit} silent={isSilent(sensor, live)} />
+              <PulseRing values={sensor.trend} warning={sensor.warning_limit} critical={sensor.critical_limit} measure={sensor.measure} silent={isSilent(sensor, live)} />
             </a>
             <div className="urgent-text">
               <Status value={machine.status} />
@@ -83,7 +84,7 @@ export default function Overview({ machines, live, work }: { machines: Machine[]
           return (
             <li key={machine.id}>
               <a href={`#/makine/${machine.id}`}>
-                <PulseRing values={sensor.trend} warning={sensor.warning_limit} critical={sensor.critical_limit} silent={isSilent(sensor, live)} />
+                <PulseRing values={sensor.trend} warning={sensor.warning_limit} critical={sensor.critical_limit} measure={sensor.measure} silent={isSilent(sensor, live)} />
                 <span>
                   <b>{machine.name}</b>
                   <small>{machine.location}</small>

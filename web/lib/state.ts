@@ -37,6 +37,8 @@ export const leadSensor = (machine: Machine) =>
   machine.sensors.reduce((a, b) => (load(b) > load(a) ? b : a));
 const load = (sensor: Sensor) => (isDrifting(sensor) ? 1 : 0) + (sensor.trend.at(-1) ?? 0) / sensor.critical_limit;
 
+const newValue = (value: number | null) => value === null ? [] : [value];
+
 export function addReading(machines: Machine[], reading: Reading): Machine[] {
   return machines.map((machine) => !machine.sensors.some((sensor) => sensor.id === reading.sensor_id) ? machine : {
     ...machine,
@@ -44,7 +46,7 @@ export function addReading(machines: Machine[], reading: Reading): Machine[] {
       ...sensor,
       run_id: reading.run_id,
       signal: reading.anomaly_signal,
-      trend: [...(sensor.run_id === reading.run_id ? sensor.trend : []), reading.rms].slice(-TREND),
+      trend: [...(sensor.run_id === reading.run_id ? sensor.trend : []), ...newValue(reading[sensor.measure])].slice(-TREND),
       scores: [...(sensor.run_id === reading.run_id ? sensor.scores : []), reading.anomaly_score].slice(-3),
     }),
   });

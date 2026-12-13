@@ -7,6 +7,7 @@ from uuid import uuid4
 import numpy as np
 import paho.mqtt.client as mqtt
 import pytest
+from pydantic import ValidationError
 from simulator.features import features
 from simulator.sources import operating_values, synthetic
 from sqlalchemy import func, select
@@ -15,8 +16,9 @@ from sqlalchemy.exc import OperationalError
 from app.config import settings
 from app.db import SessionLocal
 from app.ingest import Ingestor
-from app.models import Alarm, Reading
+from app.models import Alarm, Reading, Sensor
 from app.readings import save_reading
+from app.schemas import VIBRATION
 
 from .conftest import reading
 
@@ -74,6 +76,31 @@ def test_drift_names_the_failing_signal(db, fault, signal):
     assert {row.anomaly_signal for row in high} == ({signal} if signal else set())
     assert not high or high[0].seq >= 60
     assert count(db, Alarm) == 0
+
+
+def bare(seq, **values):
+    """Titreşim sensörü olmayan makinenin ölçümü."""
+    return reading(seq, **dict.fromkeys(VIBRATION), **values)
+
+
+def test_machine_without_vibration_sensor(db):
+    sensor = db.scalar(select(Sensor))
+    sensor.measure, sensor.warning_limit, sensor.critical_limit = "motor_current", 5, 7
+    db.commit()
+    for seq in range(20):
+        save_reading(db, bare(seq, motor_current=2, pressure=9))
+    saved = save_reading(db, bare(20, motor_current=2, pressure=7))
+    assert saved.anomaly_signal == "pressure" and saved.anomaly_score > 5
+    assert save_reading(db, bare(21, motor_current=2, pressure=11)).anomaly_score == 0
+    for seq in range(22, 25):
+        save_reading(db, bare(seq, motor_current=5.5, pressure=9))
+    assert db.scalar(select(Alarm.reason)) == "Motor akımı art arda 3 ölçümde 5 sınırını aştı (son değer 5,5 A)."
+
+
+def test_vibration_is_sent_whole_or_not_at_all():
+    for values in ({}, {"rms": 1, "temperature": 50}):
+        with pytest.raises(ValidationError):
+            reading(0, **(dict.fromkeys(VIBRATION) | values))
 
 
 def test_signal_without_a_full_baseline_is_ignored(db):

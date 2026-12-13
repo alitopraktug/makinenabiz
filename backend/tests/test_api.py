@@ -125,6 +125,18 @@ def test_early_warning_becomes_a_work_order(client, db, auth):
     assert ask().status_code == 409
 
 
+def test_trend_follows_the_chosen_measure(client, db, auth):
+    pump = {"name": "Kompresör", "location": "Hat C", "sensors": [
+        {"key": "komp", "name": "Motor", "measure": "motor_current", "warning_limit": 5, "critical_limit": 7}]}
+    assert client.post("/machines", json=pump, headers=auth("admin")).status_code == 201
+    empty = dict.fromkeys(("rms", "kurtosis", "skewness", "peak", "crest_factor"))
+    for seq, current in enumerate((2, None, 3)):
+        values = empty | {"motor_current": current, "pressure": 9}
+        save_reading(db, reading(seq, sensor_key="komp", **values))
+    sensor = client.get("/machines/2", headers=auth("tech")).json()["sensors"][0]
+    assert sensor["measure"] == "motor_current" and sensor["trend"] == [2, 3]
+
+
 def test_only_admin_sets_downtime_cost(client, auth):
     cost = {"downtime_cost": 12000}
     assert client.patch("/machines/1", json=cost, headers=auth("tech")).status_code == 403

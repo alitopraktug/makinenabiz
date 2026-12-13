@@ -8,7 +8,8 @@ Plan: [docs/PLAN.md](docs/PLAN.md). Son güncelleme: 13 Aralık 2026.
 - Erken uyarı skoru, giriş denemesi sınırı ve yük testi eklendi. Veri alma hızı saniyede 184'ten 423 ölçüme çıktı.
 - NASA/IMS verisinin üç deneyi ölçüldü: [docs/SONUCLAR.md](docs/SONUCLAR.md). Görülen yanlış uyarı için "Yeni normali öğren" eklendi.
 - Genel makine arızasına genişletildi: sıcaklık ve motor akımı, olası neden ve kontrol listesi, erken uyarıdan iş verme, duruş maliyetine göre sıralama.
-- 36 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
+- MetroPT-3 kompresör verisinde sınandı: 4 arızanın 4'ü fark edildi, 3'ü geç; ayda 4,2 yanlış uyarı. [docs/KOMPRESOR-DENEYI.md](docs/KOMPRESOR-DENEYI.md). Titreşim isteğe bağlı oldu, basınç eklendi.
+- 41 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
 
 ## Henüz doğrulanmayan
 - `docker-compose.yml`, Dockerfile'lar ve GitHub Actions hiç çalıştırılmadı.

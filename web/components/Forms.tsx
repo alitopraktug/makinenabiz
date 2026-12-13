@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { Machine, Sensor } from "@/lib/api";
+import type { Machine, Measure, Sensor } from "@/lib/api";
+import { MEASURES } from "@/lib/measures";
 import type { Act } from "@/lib/state";
 import Dialog from "./Dialog";
 
@@ -11,16 +12,18 @@ const toKey = (name: string) => name.toLocaleLowerCase("tr-TR").replace(/[çğı
   .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
 
 function limitsError(warning: number, critical: number) {
-  if (!(warning > 0) || !(critical > 0)) return "Sınırları sıfırdan büyük bir sayı olarak yaz. Örnek: 0,15";
+  if (!(warning > 0) || !(critical > 0)) return "Sınırları sıfırdan büyük bir sayı olarak yaz. Örnek: 0,15 veya 75";
   return critical <= warning ? "Kritik sınır, uyarı sınırından büyük olmalı." : "";
 }
 
-function LimitFields({ sensor }: { sensor?: Sensor }) {
+function LimitFields({ sensor, measure }: { sensor?: Sensor; measure: Measure }) {
+  const { example, unit } = MEASURES[measure];
+  const label = unit && ` (${unit.trim()})`;
   const text = (value?: number) => value?.toString().replace(".", ",");
   return (
     <div className="pair">
-      <label>Uyarı sınırı<input name="warning" inputMode="decimal" defaultValue={text(sensor?.warning_limit)} placeholder="0,15" required /></label>
-      <label>Kritik sınır<input name="critical" inputMode="decimal" defaultValue={text(sensor?.critical_limit)} placeholder="0,25" required /></label>
+      <label>{`Uyarı sınırı${label}`}<input name="warning" inputMode="decimal" defaultValue={text(sensor?.warning_limit)} placeholder={example[0]} required /></label>
+      <label>{`Kritik sınır${label}`}<input name="critical" inputMode="decimal" defaultValue={text(sensor?.critical_limit)} placeholder={example[1]} required /></label>
     </div>
   );
 }
@@ -73,8 +76,8 @@ export function LimitsDialog({ sensor, act, onClose }: { sensor: Sensor; act: Ac
         save(limitsError(warning, critical),
           () => act(`/sensors/${sensor.id}/limits`, { warning_limit: warning, critical_limit: critical }, "PATCH"));
       }}>
-        <p>Titreşim art arda üç ölçümde sınırı geçerse alarm açılır. Değişiklik yeni ölçümlerde geçerli olur.</p>
-        <LimitFields sensor={sensor} />
+        <p>{MEASURES[sensor.measure].name} art arda üç ölçümde sınırı geçerse alarm açılır. Değişiklik yeni ölçümlerde geçerli olur.</p>
+        <LimitFields sensor={sensor} measure={sensor.measure} />
         {error && <p className="error" role="alert">{error}</p>}
         <Buttons busy={busy} label="Sınırları kaydet" onClose={onClose} />
       </form>
@@ -117,10 +120,14 @@ export function RelearnDialog({ sensor, act, onClose }: { sensor: Sensor; act: A
   );
 }
 
+const KEY_END: Record<Measure, string> = { rms: "titresim", temperature: "sicaklik", motor_current: "akim" };
+
 export function MachineDialog({ act, onClose }: { act: Act; onClose: () => void }) {
   const { error, busy, save } = useSave(onClose);
   const [name, setName] = useState("");
+  const [measure, setMeasure] = useState<Measure>("rms");
   const key = toKey(name);
+  const sensorKey = `${key}-${KEY_END[measure]}`;
   return (
     <Dialog title="Makine ekle" onClose={onClose}>
       <form onSubmit={(event) => {
@@ -130,15 +137,20 @@ export function MachineDialog({ act, onClose }: { act: Act; onClose: () => void 
         const cost = readCost(form);
         save(key ? limitsError(warning, critical) || costError(cost) : "Makine adında en az bir harf veya rakam olmalı.", () => act("/machines", {
           name, location: form.get("location"), downtime_cost: cost,
-          sensors: [{ key: `${key}-titresim`, name: form.get("sensor"), warning_limit: warning, critical_limit: critical }],
+          sensors: [{ key: sensorKey, name: form.get("sensor"), measure, warning_limit: warning, critical_limit: critical }],
         }));
       }}>
         <label>Makine adı<input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} placeholder="Pompa 3" required /></label>
         <label>Bulunduğu yer<input name="location" maxLength={100} placeholder="Üretim hattı A" required /></label>
-        <label>Ölçüm noktası<input name="sensor" maxLength={100} defaultValue="Rulman titreşimi" required /></label>
-        <LimitFields />
+        <label>Alarmı hangi ölçüm açsın?
+          <select value={measure} onChange={(event) => setMeasure(event.target.value as Measure)}>
+            {(Object.keys(MEASURES) as Measure[]).map((item) => <option key={item} value={item}>{MEASURES[item].name}</option>)}
+          </select>
+        </label>
+        <label>Ölçüm noktası<input name="sensor" maxLength={100} placeholder="Motor gövdesi" required /></label>
+        <LimitFields measure={measure} />
         <CostField />
-        <p className="hint">Sınırlar için makine üreticisinin değerlerini kullan.{key && <> Sensör anahtarı <code>{key}-titresim</code> olacak.</>}</p>
+        <p className="hint">Sınırlar için makine üreticisinin değerlerini kullan.{key && <> Sensör anahtarı <code>{sensorKey}</code> olacak.</>}</p>
         {error && <p className="error" role="alert">{error}</p>}
         <Buttons busy={busy} label="Makineyi ekle" onClose={onClose} />
       </form>

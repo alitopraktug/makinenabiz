@@ -21,14 +21,17 @@ TRENDS = text("""
         SELECT run_id FROM readings WHERE sensor_id = s.id ORDER BY id DESC LIMIT 1
     ) latest ON true
     JOIN LATERAL (
-        SELECT array_agg(rms ORDER BY seq) AS trend,
+        SELECT array_agg(value ORDER BY seq) FILTER (WHERE value IS NOT NULL) AS trend,
                array_agg(anomaly_score ORDER BY seq)
                    FILTER (WHERE s.baseline_since IS NULL OR received_at > s.baseline_since) AS scores,
                (array_agg(anomaly_signal ORDER BY seq DESC)
                    FILTER (WHERE s.baseline_since IS NULL OR received_at > s.baseline_since))[1] AS signal,
                EXTRACT(EPOCH FROM clock_timestamp() - max(received_at))::float AS age
         FROM (
-            SELECT seq, rms, anomaly_score, anomaly_signal, received_at FROM readings
+            SELECT seq, anomaly_score, anomaly_signal, received_at,
+                   CASE s.measure WHEN 'temperature' THEN temperature WHEN 'motor_current' THEN motor_current
+                                  ELSE rms END AS value
+            FROM readings
             WHERE sensor_id = s.id AND run_id = latest.run_id ORDER BY seq DESC LIMIT 72
         ) last_readings
     ) recent ON true
@@ -45,7 +48,7 @@ def machine_views(db: Session, machines: list[Machine]) -> list[dict]:
         live = trends.get(sensor.id)
         return SensorOut.model_validate(sensor).model_dump() | {
             "run_id": live.run_id if live else None,
-            "trend": live.trend if live else [],
+            "trend": (live.trend or []) if live else [],
             "scores": (live.scores or [])[-3:] if live else [],
             "signal": live.signal if live else None,
             "data_age_seconds": max(live.age, 0) if live else None,

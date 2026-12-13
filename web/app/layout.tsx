@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "MakineNabız",
-  description: "Titreşim verisinden makine arızalarını erken fark eden izleme paneli",
+  description: "Makine arızalarını erken fark eden izleme paneli",
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {

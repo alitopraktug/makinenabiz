@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ADVICE } from "@/lib/advice";
-import { api, dateTime, money, number, type LiveEvent, type Machine, type Reading } from "@/lib/api";
+import { api, dateTime, money, number, type LiveEvent, type Machine, type Reading, type Signal } from "@/lib/api";
+import { limitText, MEASURES } from "@/lib/measures";
 import { condition, isDrifting, isSilent, leadSensor, type Live, type Work } from "@/lib/state";
 import { AssignForm, CareAction, History } from "./Care";
 import { CostDialog, LimitsDialog, RelearnDialog } from "./Forms";
@@ -12,6 +13,13 @@ import Status from "./Status";
 import TrendChart from "./TrendChart";
 
 const LIMIT = 300;
+const CHARTS: { field: Signal; title: string; note: string; digits: number; unit?: string }[] = [
+  { field: "rms", title: "Titreşim seviyesi", note: "Makinenin genel sarsıntısı (RMS).", digits: 3 },
+  { field: "kurtosis", title: "Darbe belirtisi", note: "Sağlıklı rulmanda genelde 3 civarındadır (kurtosis).", digits: 1 },
+  { field: "temperature", title: "Sıcaklık", note: "Makinenin ölçülen sıcaklığı.", digits: 1, unit: " °C" },
+  { field: "motor_current", title: "Motor akımı", note: "Makinenin ne kadar zorlandığını gösterir.", digits: 1, unit: " A" },
+  { field: "pressure", title: "Basınç", note: "Düşmesi kaçak belirtisi olabilir.", digits: 1, unit: " bar" },
+];
 type Props = { machine: Machine; token: string; events: EventTarget; live: Live; work: Work };
 
 export default function MachineDetail({ machine, token, events, live, work }: Props) {
@@ -21,7 +29,13 @@ export default function MachineDetail({ machine, token, events, live, work }: Pr
   const sensor = machine.sensors.find((item) => item.id === sensorId) ?? machine.sensors[0];
   const alarm = work.alarms.find((item) => item.sensor_id === sensor.id);
   const advice = isDrifting(sensor) && !isSilent(sensor, live) ? ADVICE[sensor.signal ?? "rms"] : null;
-  const measured = (field: "temperature" | "motor_current") => readings?.some((row) => row[field] !== null);
+  const limits = [
+    { label: "Uyarı", value: sensor.warning_limit, kind: "warning" as const },
+    { label: "Kritik", value: sensor.critical_limit, kind: "critical" as const },
+  ];
+  // Her makinede her ölçüm yoktur; yalnızca gelenler gösterilir, sınırı olan ölçüm en başta durur.
+  const charts = CHARTS.filter(({ field }) => field === sensor.measure || readings?.some((row) => row[field] !== null))
+    .sort((a, b) => Number(b.field === sensor.measure) - Number(a.field === sensor.measure));
   const history = work.orders.filter((order) => order.machine_id === machine.id && order.status === "completed");
 
   useEffect(() => {
@@ -50,7 +64,7 @@ export default function MachineDetail({ machine, token, events, live, work }: Pr
     <>
       <a className="back" href="#/">Bütün makineler</a>
       <section className="faceplate">
-        <PulseRing values={sensor.trend} warning={sensor.warning_limit} critical={sensor.critical_limit} silent={isSilent(sensor, live)} />
+        <PulseRing values={sensor.trend} warning={sensor.warning_limit} critical={sensor.critical_limit} measure={sensor.measure} silent={isSilent(sensor, live)} />
         <div>
           <Status value={condition(machine, live)} />
           <h1>{machine.name}</h1>
@@ -64,8 +78,8 @@ export default function MachineDetail({ machine, token, events, live, work }: Pr
             </label>
           )}
           <dl>
-            <div><dt>Uyarı sınırı</dt><dd>{number(sensor.warning_limit)}</dd></div>
-            <div><dt>Kritik sınır</dt><dd>{number(sensor.critical_limit)}</dd></div>
+            <div><dt>Uyarı sınırı</dt><dd>{limitText(sensor.warning_limit, sensor.measure)}</dd></div>
+            <div><dt>Kritik sınır</dt><dd>{limitText(sensor.critical_limit, sensor.measure)}</dd></div>
             {machine.downtime_cost !== null && <div><dt>Bir saatlik duruş</dt><dd>{money(machine.downtime_cost)}</dd></div>}
           </dl>
           {work.user.role === "admin" && <div className="plate-buttons">
@@ -73,7 +87,7 @@ export default function MachineDetail({ machine, token, events, live, work }: Pr
             <button onClick={() => setEditing("cost")}>Duruş maliyeti</button>
             {!alarm && isDrifting(sensor) && <button onClick={() => setEditing("normal")}>Yeni normali öğren</button>}
           </div>}
-          <p className="ring-help">Halka son 72 ölçümü gösterir, en yenisi üsttedir. Düzgün daire sağlıklı, dışa taşan iz artan titreşim demektir.</p>
+          <p className="ring-help">Halka son 72 ölçümü gösterir, en yenisi üsttedir. Düzgün daire sağlıklı, dışa taşan iz {MEASURES[sensor.measure].name.toLocaleLowerCase("tr-TR")} artıyor demektir.</p>
         </div>
       </section>
 
@@ -95,23 +109,19 @@ export default function MachineDetail({ machine, token, events, live, work }: Pr
 
       {readings === null ? <p className="lead">Ölçümler yükleniyor.</p> : (
         <div className="charts">
-          <TrendChart title="Titreşim seviyesi" note="Makinenin genel sarsıntısı (RMS)." readings={readings} field="rms" digits={3} limits={[
-            { label: "Uyarı", value: sensor.warning_limit, kind: "warning" },
-            { label: "Kritik", value: sensor.critical_limit, kind: "critical" },
-          ]} />
-          <TrendChart title="Darbe belirtisi" note="Sağlıklı rulmanda genelde 3 civarındadır (kurtosis)." readings={readings} field="kurtosis" digits={1} />
-          {measured("temperature") && <TrendChart title="Sıcaklık" note="Makinenin ölçülen sıcaklığı." readings={readings} field="temperature" digits={1} unit=" °C" />}
-          {measured("motor_current") && <TrendChart title="Motor akımı" note="Makinenin ne kadar zorlandığını gösterir." readings={readings} field="motor_current" digits={1} unit=" A" />}
+          {charts.map((chart) => <TrendChart key={chart.field} {...chart} readings={readings} limits={chart.field === sensor.measure ? limits : []} />)}
         </div>
       )}
       {readings && readings.length > 0 && (
         <details>
           <summary>Son 20 ölçümü tabloda gör</summary>
           <div className="table-scroll"><table>
-            <thead><tr><th>Zaman</th><th>Titreşim (RMS)</th><th>Darbe (kurtosis)</th><th>Tepe</th><th>Sıcaklık (°C)</th><th>Akım (A)</th></tr></thead>
+            <thead><tr><th>Zaman</th>{charts.map((chart) => <th key={chart.field}>{chart.title}</th>)}</tr></thead>
             <tbody>
               {readings.slice(-20).reverse().map((row) => (
-                <tr key={row.id}><td>{dateTime(row.measured_at)}</td><td>{number(row.rms, 3)}</td><td>{number(row.kurtosis)}</td><td>{number(row.peak, 3)}</td><td>{optional(row.temperature)}</td><td>{optional(row.motor_current)}</td></tr>
+                <tr key={row.id}><td>{dateTime(row.measured_at)}</td>{charts.map(({ field, digits, unit = "" }) => (
+                  <td key={field}>{row[field] === null ? "–" : number(row[field], digits) + unit}</td>
+                ))}</tr>
               ))}
             </tbody>
           </table></div>
@@ -124,8 +134,6 @@ export default function MachineDetail({ machine, token, events, live, work }: Pr
     </>
   );
 }
-
-const optional = (value: number | null) => value === null ? "–" : number(value, 1);
 
 /** Yalnızca en son çalıştırmayı gösterir; farklı deneylerin zamanları aynı çizgide karışmaz. */
 function merge(first: Reading[], second: Reading[]) {

@@ -22,10 +22,16 @@ export const ADVICE: Record<Signal, Advice> = {
     causes: "Yetersiz yağlama, tıkalı soğutma veya aşırı yük olabilir.",
     checks: ["Fan dönüyor mu, hava kanalları açık mı?", "Yağ seviyesi ve cinsi doğru mu?", "Ortam sıcaklığı veya yük arttı mı?"],
   },
+  pressure: {
+    title: "Basınç düştü",
+    short: "Basıncı",
+    causes: "Hava veya sıvı kaçağı, tıkalı filtre ya da yıpranmış valf olabilir.",
+    checks: ["Hortum ve bağlantılarda kaçak var mı?", "Filtre tıkalı mı?", "Valfler tam kapanıyor mu?"],
+  },
   motor_current: {
     title: "Motor akımı değişti",
     short: "Motor akımı",
     causes: "Akım arttıysa makine zorlanıyor, azaldıysa yükünü kaybetmiş olabilir.",
-    checks: ["Artış varsa sıkışma, tıkanma veya sürtünme var mı?", "Azalma varsa kayış kopmuş veya pompa boşa dönüyor mu?", "Besleme gerilimi ve bağlantılar normal mi?"],
+    checks: ["Artış varsa sıkışma, tıkanma veya kompresörde hava kaçağı var mı?", "Azalma varsa kayış kopmuş veya pompa boşa dönüyor mu?", "Besleme gerilimi ve bağlantılar normal mi?"],
   },
 };

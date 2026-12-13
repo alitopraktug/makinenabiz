@@ -1,3 +1,4 @@
+import csv
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -40,6 +41,17 @@ def operating_values(count: int, fault: str, seed: int = 7) -> Iterator[dict[str
         elif fault == "bosa-donme":
             current -= 6 * damage
         yield {"temperature": round(temperature, 2), "motor_current": round(current, 2)}
+
+
+def compressor_table(path: Path) -> Iterator[tuple[datetime, dict[str, float]]]:
+    """ml.compressor'ün saatlik tablosunu titreşimsiz ölçümlere çevirir."""
+    with path.open(encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            yield datetime.fromisoformat(row["hour"]).replace(tzinfo=UTC), {
+                "motor_current": round(float(row["Motor_current"]), 3),
+                "temperature": round(float(row["Oil_temperature"]), 2),
+                "pressure": round(float(row["TP3"]), 3),
+            }
 
 
 def ims_files(directory: Path) -> list[tuple[datetime, Path]]:

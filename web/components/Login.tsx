@@ -34,7 +34,7 @@ export default function Login({ onLogin }: { onLogin: (session: Session) => void
       <section>
         <div aria-hidden><PulseRing values={EXAMPLE} warning={0.6} critical={1} /></div>
         <h1>Makine bozulmadan önce haberin olsun.</h1>
-        <p>MakineNabız titreşimi izler, sınır aşılınca alarm açar ve bakımı takip eder.</p>
+        <p>MakineNabız titreşim, sıcaklık, akım ve basıncı izler; makine normalinden uzaklaşınca haber verir.</p>
       </section>
       <form onSubmit={submit}>
         <h2>Giriş yap</h2>

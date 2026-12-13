@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..drift import CONSECUTIVE, LIMIT
 from ..events import publish
 from ..models import Alarm, Reading, Sensor, User, WorkOrder
+from ..readings import describe
 from ..schemas import AlarmOut, CompleteIn, WorkOrderIn, WorkOrderOut
 from ..security import Admin, CurrentUser, Db
 
@@ -118,17 +119,11 @@ def create_inspection(sensor_id: int, data: WorkOrderIn, db: Db, admin: Admin):
     return order_view(assign(db, alarm, data.assigned_to, admin))
 
 
-SIGNAL_TEXT = {
-    "rms": ("titreşim", "{:.3f}"), "kurtosis": ("darbe belirtisi", "{:.1f}"),
-    "temperature": ("sıcaklık", "{:.1f} °C"), "motor_current": ("motor akımı", "{:.1f} A"),
-}
-
-
 def early_reason(reading: Reading) -> str:
     # Sinyal adı eklenmeden önce kaydedilmiş ölçümlerde ad yoktur.
-    name, shape = SIGNAL_TEXT[reading.anomaly_signal or "rms"]
-    value = shape.format(getattr(reading, reading.anomaly_signal or "rms")).replace(".", ",")
-    return f"Erken uyarı: {name} makinenin normalinden uzaklaştı (son değer {value})."
+    signal = reading.anomaly_signal or "rms"
+    name, value = describe(signal, getattr(reading, signal))
+    return f"Erken uyarı: {name.lower()} makinenin normalinden uzaklaştı (son değer {value})."
 
 
 @router.get("/work-orders", response_model=list[WorkOrderOut])
