@@ -6,6 +6,10 @@ Sensör verisi MQTT ile gelir ve PostgreSQL'e kaydedilir. Titreşim art arda ü�
 
 > Gerçek bir fabrikaya bağlı değildir. Veriler yapay sinyalden veya IMS/NASA rulman veri setinden gelir.
 
+![Makineler ekranı](docs/makineler.png)
+
+Her makine, son 72 ölçümünü gösteren bir nabız halkasıyla izlenir. Düzgün daire sağlıklı makineyi, dışarı taşan iz artan titreşimi gösterir. Ayrıntılar: [tasarım kararları](docs/TASARIM.md).
+
 ## Mimari
 
 ```text

@@ -61,12 +61,18 @@ class SensorOut(Out):
     critical_limit: float
 
 
+class SensorLiveOut(SensorOut):
+    run_id: str | None
+    trend: list[float]
+    data_age_seconds: float | None
+
+
 class MachineOut(Out):
     id: int
     name: str
     location: str
     status: Literal["normal", "warning", "critical"]
-    sensors: list[SensorOut]
+    sensors: list[SensorLiveOut]
 
 
 class ReadingIn(BaseModel):
@@ -120,6 +126,7 @@ class CompleteIn(BaseModel):
 class WorkOrderOut(BaseModel):
     id: int
     alarm_id: int
+    machine_id: int
     machine_name: str
     sensor_name: str
     reason: str

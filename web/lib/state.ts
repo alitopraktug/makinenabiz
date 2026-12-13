@@ -1,0 +1,48 @@
+import type { Alarm, Machine, Reading, Sensor, User, WorkOrder } from "./api";
+
+export type Live = { seenAt: Record<number, number>; now: number };
+export type Condition = "critical" | "warning" | "silent" | "normal";
+export type Act = (path: string, body?: unknown, method?: string) => Promise<boolean>;
+export type Work = { alarms: Alarm[]; orders: WorkOrder[]; technicians: User[]; user: User; act: Act };
+
+export const TREND = 72;
+const SILENT_AFTER = 60_000;
+export const CONDITION_LABEL: Record<Condition, string> = {
+  critical: "Kritik", warning: "Uyarı", silent: "Veri gelmiyor", normal: "Normal",
+};
+const ORDER: Condition[] = ["critical", "warning", "silent", "normal"];
+
+export const isSilent = (sensor: Sensor, live: Live) =>
+  !live.seenAt[sensor.id] || live.now - live.seenAt[sensor.id] > SILENT_AFTER;
+
+/** Verisi kesilen makine "Normal" sayılmaz; aktif alarm ise veri kesilse de öncelikli kalır. */
+export function condition(machine: Machine, live: Live): Condition {
+  if (machine.status !== "normal") return machine.status;
+  return machine.sensors.some((sensor) => isSilent(sensor, live)) ? "silent" : "normal";
+}
+
+export const byUrgency = (live: Live) => (a: Machine, b: Machine) =>
+  ORDER.indexOf(condition(a, live)) - ORDER.indexOf(condition(b, live)) || a.name.localeCompare(b.name, "tr");
+
+/** Sınırına en çok yaklaşan sensör makineyi temsil eder. */
+export const leadSensor = (machine: Machine) =>
+  machine.sensors.reduce((a, b) => (load(b) > load(a) ? b : a));
+const load = (sensor: Sensor) => (sensor.trend.at(-1) ?? 0) / sensor.critical_limit;
+
+export function addReading(machines: Machine[], reading: Reading): Machine[] {
+  return machines.map((machine) => !machine.sensors.some((sensor) => sensor.id === reading.sensor_id) ? machine : {
+    ...machine,
+    sensors: machine.sensors.map((sensor) => sensor.id !== reading.sensor_id ? sensor : {
+      ...sensor,
+      run_id: reading.run_id,
+      trend: [...(sensor.run_id === reading.run_id ? sensor.trend : []), reading.rms].slice(-TREND),
+    }),
+  });
+}
+
+export function ago(milliseconds: number) {
+  const minutes = Math.floor(milliseconds / 60_000);
+  if (minutes < 1) return "şimdi";
+  if (minutes < 60) return `${minutes} dakika önce`;
+  return minutes < 1440 ? `${Math.floor(minutes / 60)} saat önce` : `${Math.floor(minutes / 1440)} gün önce`;
+}

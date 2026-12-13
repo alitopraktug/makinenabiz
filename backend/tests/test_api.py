@@ -60,6 +60,18 @@ def test_readings_are_paginated(client, db, auth):
     assert [row["seq"] for row in first + second] == [4, 3, 2, 1]
 
 
+def test_machines_include_trend_and_data_age(client, db, auth):
+    empty = client.get("/machines", headers=auth("tech")).json()[0]["sensors"][0]
+    assert empty["trend"] == [] and empty["data_age_seconds"] is None
+    save_reading(db, reading(0, 0.9, run_id="old-run"))
+    for seq in (1, 0, 2):
+        save_reading(db, reading(seq, 0.1 * (seq + 1)))
+    sensor = client.get("/machines", headers=auth("tech")).json()[0]["sensors"][0]
+    assert sensor["run_id"] == "run-1"
+    assert sensor["trend"] == pytest.approx([0.1, 0.2, 0.3])
+    assert 0 <= sensor["data_age_seconds"] < 10
+
+
 def test_alarm_to_completed_work_order(client, db, auth):
     open_alarm(db)
     assert client.get("/machines", headers=auth("tech")).json()[0]["status"] == "warning"

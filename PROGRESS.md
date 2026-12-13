@@ -4,7 +4,8 @@ Plan: [docs/PLAN.md](docs/PLAN.md). Son güncelleme: 13 Aralık 2026.
 
 ## Biten
 - Gün 1-6: veritabanı, giriş ve roller, makine API'si, simülatör, MQTT veri alma, alarm, iş emri, canlı yayın, web paneli.
-- 20 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
+- Arayüz makine bakımına göre yeniden tasarlandı: nabız halkası, tek bakım akışı, makine ekleme, sınır değiştirme, veri kesintisi uyarısı. Kararlar: [docs/TASARIM.md](docs/TASARIM.md).
+- 21 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
 - ML karşılaştırma kodu yazıldı, yalnızca yapay veriyle test edildi.
 
 ## Henüz doğrulanmayan

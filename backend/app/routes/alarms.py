@@ -31,7 +31,8 @@ def alarm_view(alarm: Alarm) -> AlarmOut:
 def order_view(order: WorkOrder) -> WorkOrderOut:
     alarm = order.alarm
     return WorkOrderOut(
-        id=order.id, alarm_id=alarm.id, machine_name=alarm.sensor.machine.name, sensor_name=alarm.sensor.name,
+        id=order.id, alarm_id=alarm.id, machine_id=alarm.sensor.machine_id,
+        machine_name=alarm.sensor.machine.name, sensor_name=alarm.sensor.name,
         reason=alarm.reason, severity=alarm.severity, assigned_to=order.assigned_to,
         technician_name=order.technician.name, status=order.status, note=order.note,
         created_at=order.created_at, completed_at=order.completed_at,

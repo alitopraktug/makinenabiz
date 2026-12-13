@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { dateTime, type Reading } from "@/lib/api";
+import { dateTime, number, type Reading } from "@/lib/api";
 
 type Limit = { label: string; value: number; kind: "warning" | "critical" };
-type Props = { title: string; readings: Reading[]; field: "rms" | "kurtosis"; digits: number; limits?: Limit[] };
+type Props = { title: string; note: string; readings: Reading[]; field: "rms" | "kurtosis"; digits: number; limits?: Limit[] };
 
 const HEIGHT = 220;
 const PAD = { top: 12, right: 12, bottom: 26, left: 46 };
@@ -14,7 +14,7 @@ function niceStep(max: number) {
   return [1, 2, 5, 10].map((factor) => factor * power).find((step) => max / step <= 4.01)!;
 }
 
-export default function TrendChart({ title, readings, field, digits, limits = [] }: Props) {
+export default function TrendChart({ title, note, readings, field, digits, limits = [] }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [active, setActive] = useState<number | null>(null);
@@ -49,8 +49,8 @@ export default function TrendChart({ title, readings, field, digits, limits = []
 
   return (
     <figure className="chart" ref={box}>
-      <figcaption>{title}<strong>{values.length ? values.at(-1)!.toFixed(digits).replace(".", ",") : "–"}</strong></figcaption>
-      {readings.length === 0 ? <p className="empty">Bu sensörden henüz ölçüm gelmedi.</p> : (
+      <figcaption><span><b>{title}</b>{note}</span><strong>{values.length ? number(values.at(-1)!, digits) : "–"}</strong></figcaption>
+      {readings.length === 0 ? <p className="lead">Sensör veri gönderdiğinde grafik burada başlayacak.</p> : (
         <div className="plot">
           <svg width={width} height={HEIGHT} role="img" tabIndex={0} aria-label={`${title} grafiği, ${readings.length} ölçüm`}
             onPointerMove={move} onPointerLeave={() => setActive(null)} onKeyDown={key} onBlur={() => setActive(null)}>
@@ -74,7 +74,7 @@ export default function TrendChart({ title, readings, field, digits, limits = []
           </svg>
           {selected !== null && (
             <div className="tooltip" style={{ left: Math.min(Math.max(x(selected), 70), width - 70) }}>
-              <strong>{values[selected].toFixed(digits).replace(".", ",")}</strong>{dateTime(readings[selected].measured_at)}
+              <strong>{number(values[selected], digits)}</strong>{dateTime(readings[selected].measured_at)}
             </div>
           )}
         </div>

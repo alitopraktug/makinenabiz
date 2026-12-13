@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -13,22 +13,57 @@ from ..security import Admin, CurrentUser, Db
 router = APIRouter(tags=["machines"])
 
 
-def machine_view(machine: Machine, severities: set[str]) -> dict:
-    status = "critical" if "critical" in severities else "warning" if severities else "normal"
-    return {
-        "id": machine.id, "name": machine.name, "location": machine.location,
-        "status": status, "sensors": machine.sensors,
-    }
+# Her sensörün son çalıştırmasındaki son ölçümler; halkayı ek istek yapmadan çizmek için.
+TRENDS = text("""
+    SELECT s.id, latest.run_id, recent.trend, recent.age
+    FROM sensors s
+    JOIN LATERAL (
+        SELECT run_id FROM readings WHERE sensor_id = s.id ORDER BY id DESC LIMIT 1
+    ) latest ON true
+    JOIN LATERAL (
+        SELECT array_agg(rms ORDER BY seq) AS trend,
+               EXTRACT(EPOCH FROM clock_timestamp() - max(received_at))::float AS age
+        FROM (
+            SELECT seq, rms, received_at FROM readings
+            WHERE sensor_id = s.id AND run_id = latest.run_id ORDER BY seq DESC LIMIT 72
+        ) last_readings
+    ) recent ON true
+    WHERE s.id = ANY(:ids)
+""")
 
 
-def active_severities(db: Session, machine_id: int | None = None) -> dict[int, set[str]]:
+def machine_views(db: Session, machines: list[Machine]) -> list[dict]:
+    severities = active_severities(db)
+    ids = [sensor.id for machine in machines for sensor in machine.sensors]
+    trends = {row.id: row for row in db.execute(TRENDS, {"ids": ids})}
+
+    def sensor_view(sensor: Sensor) -> dict:
+        live = trends.get(sensor.id)
+        return SensorOut.model_validate(sensor).model_dump() | {
+            "run_id": live.run_id if live else None,
+            "trend": live.trend if live else [],
+            "data_age_seconds": max(live.age, 0) if live else None,
+        }
+
+    def status(machine: Machine) -> str:
+        active = severities.get(machine.id, set())
+        return "critical" if "critical" in active else "warning" if active else "normal"
+
+    return [
+        {
+            "id": machine.id, "name": machine.name, "location": machine.location, "status": status(machine),
+            "sensors": [sensor_view(sensor) for sensor in machine.sensors],
+        }
+        for machine in machines
+    ]
+
+
+def active_severities(db: Session) -> dict[int, set[str]]:
     query = (
         select(Sensor.machine_id, Alarm.severity)
         .join(Alarm, Alarm.sensor_id == Sensor.id)
         .where(Alarm.status != "resolved")
     )
-    if machine_id is not None:
-        query = query.where(Sensor.machine_id == machine_id)
     result: dict[int, set[str]] = {}
     for owner, severity in db.execute(query):
         result.setdefault(owner, set()).add(severity)
@@ -37,9 +72,8 @@ def active_severities(db: Session, machine_id: int | None = None) -> dict[int, s
 
 @router.get("/machines", response_model=list[MachineOut])
 def machines(db: Db, _: CurrentUser):
-    severities = active_severities(db)
     rows = db.scalars(select(Machine).options(selectinload(Machine.sensors)).order_by(Machine.name))
-    return [machine_view(row, severities.get(row.id, set())) for row in rows]
+    return machine_views(db, list(rows))
 
 
 @router.post("/machines", response_model=MachineOut, status_code=201)
@@ -52,7 +86,7 @@ def create_machine(data: MachineIn, db: Db, _: Admin):
     except IntegrityError as error:
         db.rollback()
         raise HTTPException(409, "Makine adı veya sensör anahtarı zaten kullanılıyor.") from error
-    return machine_view(machine, set())
+    return machine_views(db, [machine])[0]
 
 
 @router.get("/machines/{machine_id}", response_model=MachineOut)
@@ -60,7 +94,7 @@ def machine_detail(machine_id: int, db: Db, _: CurrentUser):
     machine = db.get(Machine, machine_id)
     if machine is None:
         raise HTTPException(404, "Makine bulunamadı.")
-    return machine_view(machine, active_severities(db, machine_id).get(machine_id, set()))
+    return machine_views(db, [machine])[0]
 
 
 @router.get("/sensors/{sensor_id}/readings", response_model=list[ReadingOut])

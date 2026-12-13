@@ -49,6 +49,7 @@ class Reading(Base):
     __table_args__ = (
         UniqueConstraint("sensor_id", "run_id", "seq", name="uq_readings_message"),
         Index("ix_readings_sensor_time", "sensor_id", "measured_at"),
+        Index("ix_readings_sensor_latest", "sensor_id", "id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
