@@ -1,6 +1,8 @@
+from datetime import datetime, timedelta
+
 import numpy as np
 import pytest
-from ml import early_warning
+from ml import compressor, early_warning
 from ml.evaluate import FIELDS, METHODS, Run, choose_margin, measure
 from ml.extract_gear import extract
 from scipy.io import savemat
@@ -55,3 +57,25 @@ def test_gear_records_are_split_in_running_order(tmp_path):
     assert [row["measured_at"][11:19] for row in rows] == ["00:06:00", "01:03:00", "01:03:01"]
     with pytest.raises(KeyError, match="--list"):
         extract(tmp_path, "yok")
+
+
+def test_compressor_failures_are_matched_fairly():
+    """Haftalarca süren uyarı yakalama, uzaktaki uyarı da doğru uyarı sayılmaz."""
+    day = datetime(2020, 5, 1)
+    failures = [(day + timedelta(days=at), day + timedelta(days=at, hours=5)) for at in (10, 40, 60)]
+    found = [
+        compressor.Episode(day + timedelta(days=start), day + timedelta(days=end))
+        for start, end in ((9, 10), (20, 41), (50, 51))
+    ]
+    caught, false = compressor.judge(found, failures)
+    assert caught == [found[0], None, None]
+    assert false == found[1:]
+
+
+def test_compressor_rule_matches_the_live_rule():
+    live = (drift.BASELINE, drift.MIN_SPREAD, drift.LIMIT, drift.CONSECUTIVE)
+    assert (compressor.BASELINE, compressor.MIN_SPREAD, compressor.LIMIT, compressor.CONSECUTIVE) == live
+    values = np.tile([1.0, 50, 9], (30, 1))
+    values[24:, 2] = 6
+    active, leading = compressor.warnings(values, 20)
+    assert not active[:26].any() and active[26:].all() and leading[29] == 2
