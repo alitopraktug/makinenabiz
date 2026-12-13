@@ -10,7 +10,7 @@ from .schemas import ReadingIn, ReadingOut
 SIGNAL_TEXT = {
     "rms": ("Titreşim", "{:.3f}"), "kurtosis": ("Darbe belirtisi", "{:.1f}"),
     "temperature": ("Sıcaklık", "{:.1f} °C"), "motor_current": ("Motor akımı", "{:.1f} A"),
-    "pressure": ("Basınç", "{:.1f} bar"),
+    "pressure": ("Basınç", "{:.1f} bar"), "efficiency": ("Çalışma verimi", "{:.2f}"),
 }
 
 

@@ -67,6 +67,8 @@ Buradan sonrası sonuç görüldükten sonra yazıldı. Yukarıdaki kurallar de�
 - Kural çalışma yükünü bilmez. Trenin daha çok hava kullandığı saatler arıza gibi görünebilir.
 - Kuralı bu sonuçlara bakarak iyileştirmek, aynı veride ölçülürse kanıt olmaz. Yeni kural başka bir makinede sınanmalıdır.
 
+Yükü hesaba katan ikinci kural ve sonucu: [yük deneyi](KOMPRESOR-YUK-DENEYI.md).
+
 ## Uygulamaya etkisi
 Deneyden sonra MakineNabız titreşim sensörü olmayan makineleri de izleyebilir hâle geldi: titreşim isteğe bağlı, basınç eklendi, alarm sınırı akım veya sıcaklığa da koyulabiliyor.
 

@@ -97,6 +97,18 @@ def test_machine_without_vibration_sensor(db):
     assert db.scalar(select(Alarm.reason)) == "Motor akımı art arda 3 ölçümde 5 sınırını aştı (son değer 5,5 A)."
 
 
+def test_hard_work_is_normal_while_it_pays_off(db):
+    """Verim korunuyorsa yüksek akım uyarı vermez; verim düşerse verir."""
+    for seq in range(20):
+        save_reading(db, bare(seq, motor_current=1.2, temperature=56, efficiency=None if seq % 4 == 0 else 1.2))
+    busy = save_reading(db, bare(20, motor_current=5.5, temperature=75, efficiency=1.0))
+    assert busy.anomaly_signal == "efficiency" and busy.anomaly_score < 5
+    assert save_reading(db, bare(21, motor_current=0, temperature=50)).anomaly_score is None
+    leak = save_reading(db, bare(22, motor_current=5.5, temperature=75, efficiency=0.04))
+    assert leak.anomaly_signal == "efficiency" and leak.anomaly_score > 5
+    assert save_reading(db, bare(23, efficiency=0.3)).anomaly_score == pytest.approx(5)
+
+
 def test_vibration_is_sent_whole_or_not_at_all():
     for values in ({}, {"rms": 1, "temperature": 50}):
         with pytest.raises(ValidationError):

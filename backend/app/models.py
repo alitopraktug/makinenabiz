@@ -74,6 +74,8 @@ class Reading(Base):
     temperature: Mapped[float | None]
     motor_current: Mapped[float | None]
     pressure: Mapped[float | None]
+    # Makine yük altındayken ürettiği iş; örneğin kompresörde dakikadaki basınç artışı.
+    efficiency: Mapped[float | None]
     anomaly_score: Mapped[float | None]
     anomaly_signal: Mapped[str | None] = mapped_column(String(20))
 

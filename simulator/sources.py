@@ -51,6 +51,7 @@ def compressor_table(path: Path) -> Iterator[tuple[datetime, dict[str, float]]]:
                 "motor_current": round(float(row["Motor_current"]), 3),
                 "temperature": round(float(row["Oil_temperature"]), 2),
                 "pressure": round(float(row["TP3"]), 3),
+                **({"efficiency": round(float(row["efficiency"]), 4)} if row.get("efficiency") else {}),
             }
 
 

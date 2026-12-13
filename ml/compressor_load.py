@@ -4,6 +4,8 @@ Kurallar ve sonuçlar: docs/KOMPRESOR-YUK-DENEYI.md
 
 python -m ml.compressor_load develop "MetroPT3(AirCompressor).csv"
 python -m ml.compressor_load test "MetroPT3(AirCompressor).csv"
+python -m ml.compressor_load table "MetroPT3(AirCompressor).csv" \\
+    --hours data/kompresor-saatlik.csv --out data/kompresor-verim.csv
 """
 import argparse
 import csv
@@ -78,12 +80,33 @@ def report(path: Path, period: str, minutes: int):
         print(f"  - {item.start:%d.%m %H:%M} - {item.end:%d.%m %H:%M}, {item.hours} pencere")
 
 
+def add_efficiency(path: Path, hours: Path, out: Path):
+    """ml.compressor'ün saatlik tablosuna verim sütunu ekler; yük olmayan saat boş kalır."""
+    rates = dict(zip(*fill_rates(path, 60, datetime.max), strict=True))
+    with hours.open(encoding="utf-8") as file:
+        rows = [
+            row | {"efficiency": rates.get(datetime.fromisoformat(row["hour"]), "")} for row in csv.DictReader(file)
+        ]
+    with out.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"{len(rows)} saat yazıldı: {out}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("period", choices=PERIODS)
+    parser.add_argument("period", choices=(*PERIODS, "table"))
     parser.add_argument("file", type=Path)
     parser.add_argument("--minutes", type=int, nargs="+", default=[60])
+    parser.add_argument("--hours", type=Path)
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    if args.period == "table":
+        if not args.hours or not args.out:
+            parser.error("--hours ve --out gerekli")
+        add_efficiency(args.file, args.hours, args.out)
+        return
     for minutes in args.minutes:
         report(args.file, args.period, minutes)
 

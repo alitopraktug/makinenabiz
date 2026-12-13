@@ -42,6 +42,7 @@ Her çalıştırmanın ilk 20 ölçümü makinenin sağlıklı hâli kabul edili
 | Darbe (kurtosis, isteğe bağlı) | Artış | Rulman veya dişli hasarı, yetersiz yağ |
 | Sıcaklık (isteğe bağlı) | Artış | Yağlama, soğutma, aşırı yük |
 | Motor akımı (isteğe bağlı) | Artış ve düşüş | Sıkışma, hava kaçağı; kayış kopması, boşa dönme |
+| Çalışma verimi (isteğe bağlı) | Normalin %25'inin altı | Kaçak, yıpranmış valf, kayan kayış |
 | Basınç (isteğe bağlı) | Düşüş | Kaçak, tıkalı filtre, yıpranmış valf |
 
 Nedenler genel bakım bilgisine dayanan ipuçlarıdır, kesin teşhis değildir.
@@ -55,7 +56,9 @@ Titreşim kuralı yapay veriyle seçildi ve NASA'nın gerçek rulman deneylerind
 - 2. deneyde bozulan rulman, kayıt bitmeden **72 saat** önce fark edildi. 3. deneyde bu süre 59 saat.
 - 1. deneyde makine uzun bir duruştan sonra farklı titreşti ve kural yanlış uyarı verdi. Bunun için yöneticiye, sağlam bulduğu makinede kullanacağı **Yeni normali öğren** düğmesi eklendi.
 
-**Çalışan bir makinede sonuç daha zayıf.** Aynı kural, bir metro treninin kompresöründe motor akımı, sıcaklık ve basınçla sınandı. Deney kuralları sonuçtan önce yazıldı. Dört hava kaçağının dördü de fark edildi, ama üçünde uyarı arıza başladıktan 2,5-3 saat sonra geldi ve ayda 4,2 yanlış uyarı çıktı. Ayrıntılar ve nedenleri: [kompresör deneyi](docs/KOMPRESOR-DENEYI.md).
+**Çalışan bir makinede sonuç daha zayıf.** Aynı kural, bir metro treninin kompresöründe motor akımı, sıcaklık ve basınçla sınandı. Deney kuralları sonuçtan önce yazıldı. Dört hava kaçağının dördü de fark edildi, ama üçünde uyarı arıza başladıktan 2,5-3 saat sonra geldi ve ayda 4,2 yanlış uyarı çıktı: [kompresör deneyi](docs/KOMPRESOR-DENEYI.md).
+
+**Yükü hesaba katınca yanlış uyarılar azaldı.** "Çok mu çalışıyor?" yerine "çalışmasının karşılığını alıyor mu?" diye soran ikinci kural mart-mayısta kuruldu, haziran-ağustosta sınandı: yine 2/2 arıza, yanlış uyarı 10'dan 1'e. Kural arızayı önceden bildirmez, başladıktan 2-3 saat sonra fark eder: [yük deneyi](docs/KOMPRESOR-YUK-DENEYI.md).
 
 ![Gerçek hava kaçağı panelde](docs/kompresor.png)
 
@@ -114,7 +117,7 @@ Ana klasörde, bozulan bir rulmanı taklit etmek için:
 
 Erken uyarıyı görmek için `--count 100 --stop-after 79`, sağlıklı veri için `--healthy`, diğer arızalar için `--fault asiri-isinma`, `zorlanma` veya `bosa-donme`, IMS verisi için `--ims-dir KLASÖR --channel 1` ekle.
 
-Kendi sensörünü bağlamak için `makinenabiz/sensors/SENSÖR-ANAHTARI/readings` konusuna bu JSON gönderilir. Titreşimin beş değeri birlikte gönderilir veya hiç gönderilmez. `temperature` (°C), `motor_current` (A) ve `pressure` (bar) isteğe bağlıdır; en az bir ölçüm olmalıdır:
+Kendi sensörünü bağlamak için `makinenabiz/sensors/SENSÖR-ANAHTARI/readings` konusuna bu JSON gönderilir. Titreşimin beş değeri birlikte gönderilir veya hiç gönderilmez. `temperature` (°C), `motor_current` (A) `pressure` (bar) ve `efficiency` (yük altında yapılan iş) isteğe bağlıdır; en az bir ölçüm olmalıdır:
 
 ```json
 {"sensor_key": "pompa-3-titresim", "run_id": "2026-12-13", "seq": 0, "measured_at": "2026-12-13T09:00:00+03:00",
@@ -162,7 +165,7 @@ $env:PYTHONPATH = ".;.."
 
 - Erken uyarı her arızayı önceden bildirmez. Birden başlayan arızalar ancak başladıktan sonra görülür.
 - Alarm sınırı titreşim, sıcaklık veya akımın artışına koyulabilir; basınç yalnızca erken uyarıda kullanılır.
-- Yükü veya hızı sık değişen makinede akım ve sıcaklık arıza olmadan da değişir. Kural çalışma koşulunu bilmez, bu durumda yanlış uyarı verebilir.
+- Yükü veya hızı sık değişen makinede akım ve sıcaklık arıza olmadan da değişir. `efficiency` gönderilmezse kural yükü bilmez ve yanlış uyarı verebilir. Gönderilirse sıcaklık, akım ve basınç erken uyarıda kullanılmaz.
 - Duruş maliyeti yöneticinin girdiği tahmindir; uygulama tasarruf hesabı yapmaz.
 - MQTT broker'ı yerel kullanım içindir; kimlik doğrulama ve TLS yoktur.
 - Beş hatalı girişten sonra aynı adres ve e-posta 15 dakika bekletilir. Sayaç bellektedir; birden fazla API süreci veya ters vekil sunucu varsa ortak bir çözüm gerekir.

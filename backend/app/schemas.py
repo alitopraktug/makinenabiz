@@ -99,13 +99,15 @@ class ReadingIn(BaseModel):
     temperature: Annotated[float, Field(ge=-100, le=1000)] | None = None
     motor_current: NonNegative | None = None
     pressure: NonNegative | None = None
+    efficiency: Number | None = None
 
     @model_validator(mode="after")
     def something_measured(self):
         missing = [getattr(self, name) is None for name in VIBRATION]
         if any(missing) and not all(missing):
             raise ValueError("Titreşim değerleri ya birlikte gönderilmeli ya da hiç gönderilmemeli.")
-        if all(missing) and self.temperature is None and self.motor_current is None and self.pressure is None:
+        others = (self.temperature, self.motor_current, self.pressure, self.efficiency)
+        if all(missing) and all(value is None for value in others):
             raise ValueError("En az bir ölçüm gönderilmeli.")
         return self
 
@@ -124,6 +126,7 @@ class ReadingOut(Out):
     temperature: float | None
     motor_current: float | None
     pressure: float | None
+    efficiency: float | None
     anomaly_score: float | None
     anomaly_signal: str | None
 

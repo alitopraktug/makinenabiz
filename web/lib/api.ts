@@ -2,14 +2,14 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000
 
 export type User = { id: number; name: string; email: string; role: "admin" | "technician" };
 export type Measure = "rms" | "temperature" | "motor_current";
-export type Signal = Measure | "kurtosis" | "pressure";
+export type Signal = Measure | "kurtosis" | "pressure" | "efficiency";
 export type Sensor = { id: number; key: string; name: string; measure: Measure; warning_limit: number; critical_limit: number; run_id: string | null; trend: number[]; scores: (number | null)[]; signal: Signal | null; data_age_seconds: number | null };
 export type Status = "normal" | "warning" | "critical";
 export type Machine = { id: number; name: string; location: string; downtime_cost: number | null; status: Status; sensors: Sensor[] };
 export type Reading = {
   id: number; sensor_id: number; run_id: string; seq: number; measured_at: string;
   rms: number | null; kurtosis: number | null; skewness: number | null; peak: number | null; crest_factor: number | null;
-  temperature: number | null; motor_current: number | null; pressure: number | null;
+  temperature: number | null; motor_current: number | null; pressure: number | null; efficiency: number | null;
   anomaly_score: number | null; anomaly_signal: Signal | null;
 };
 export type Alarm = {

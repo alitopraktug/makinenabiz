@@ -22,6 +22,12 @@ export const ADVICE: Record<Signal, Advice> = {
     causes: "Yetersiz yağlama, tıkalı soğutma veya aşırı yük olabilir.",
     checks: ["Fan dönüyor mu, hava kanalları açık mı?", "Yağ seviyesi ve cinsi doğru mu?", "Ortam sıcaklığı veya yük arttı mı?"],
   },
+  efficiency: {
+    title: "Çalışıyor ama karşılığını vermiyor",
+    short: "Çalışma verimi",
+    causes: "Hava veya sıvı kaçağı, yıpranmış valf ya da kayan kayış olabilir.",
+    checks: ["Hortum ve bağlantılarda kaçak var mı?", "Valfler tam kapanıyor mu?", "Kayış kayıyor mu, filtre tıkalı mı?"],
+  },
   pressure: {
     title: "Basınç düştü",
     short: "Basıncı",

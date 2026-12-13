@@ -18,6 +18,7 @@ const CHARTS: { field: Signal; title: string; note: string; digits: number; unit
   { field: "kurtosis", title: "Darbe belirtisi", note: "Sağlıklı rulmanda genelde 3 civarındadır (kurtosis).", digits: 1 },
   { field: "temperature", title: "Sıcaklık", note: "Makinenin ölçülen sıcaklığı.", digits: 1, unit: " °C" },
   { field: "motor_current", title: "Motor akımı", note: "Makinenin ne kadar zorlandığını gösterir.", digits: 1, unit: " A" },
+  { field: "efficiency", title: "Çalışma verimi", note: "Yük altında yaptığı iş. Düşerse makine boşa çalışıyor olabilir.", digits: 2 },
   { field: "pressure", title: "Basınç", note: "Düşmesi kaçak belirtisi olabilir.", digits: 1, unit: " bar" },
 ];
 type Props = { machine: Machine; token: string; events: EventTarget; live: Live; work: Work };
