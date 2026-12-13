@@ -1,0 +1,101 @@
+from datetime import UTC, datetime, timedelta
+
+import jwt
+import pytest
+from starlette.websockets import WebSocketDisconnect
+
+from app.config import settings
+from app.main import hub
+from app.readings import save_reading
+
+from .conftest import PASSWORD, reading
+
+MACHINE = {
+    "name": "Pompa", "location": "Hat B",
+    "sensors": [{"key": "pompa", "name": "Rulman", "warning_limit": 1, "critical_limit": 2}],
+}
+
+
+def open_alarm(db, start=0):
+    for seq in range(start, start + 3):
+        save_reading(db, reading(seq, 1.5))
+
+
+def test_login(client):
+    ok = client.post("/auth/login", json={"email": " ADMIN@example.test ", "password": PASSWORD})
+    assert ok.status_code == 200 and ok.json()["user"]["role"] == "admin"
+    assert "password_hash" not in ok.json()["user"]
+    for email in ("admin@example.test", "missing@example.test"):
+        assert client.post("/auth/login", json={"email": email, "password": "wrong"}).status_code == 401
+
+
+def test_invalid_tokens_are_rejected(client):
+    expired = jwt.encode(
+        {"sub": "1", "exp": datetime.now(UTC) - timedelta(seconds=1)}, settings.jwt_secret, algorithm="HS256"
+    )
+    forged = jwt.encode(
+        {"sub": "1", "exp": datetime.now(UTC) + timedelta(hours=1)}, "another-secret-" + "y" * 32, algorithm="HS256"
+    )
+    for token in (expired, forged, "bozuk"):
+        assert client.get("/machines", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert client.get("/machines").status_code == 401
+
+
+def test_only_admin_manages_machines(client, auth):
+    assert client.post("/machines", json=MACHINE, headers=auth("tech")).status_code == 403
+    assert client.post("/machines", json=MACHINE, headers=auth("admin")).status_code == 201
+    assert client.post("/machines", json=MACHINE, headers=auth("admin")).status_code == 409
+    limits = {"warning_limit": 3, "critical_limit": 2}
+    assert client.patch("/sensors/1/limits", json=limits, headers=auth("admin")).status_code == 422
+    limits["critical_limit"] = 4
+    assert client.patch("/sensors/1/limits", json=limits, headers=auth("tech")).status_code == 403
+    assert client.patch("/sensors/1/limits", json=limits, headers=auth("admin")).json()["critical_limit"] == 4
+
+
+def test_readings_are_paginated(client, db, auth):
+    for seq in range(5):
+        save_reading(db, reading(seq))
+    first = client.get("/sensors/1/readings?limit=2", headers=auth("tech")).json()
+    second = client.get(f"/sensors/1/readings?limit=2&before_id={first[-1]['id']}", headers=auth("tech")).json()
+    assert [row["seq"] for row in first + second] == [4, 3, 2, 1]
+
+
+def test_alarm_to_completed_work_order(client, db, auth):
+    open_alarm(db)
+    assert client.get("/machines", headers=auth("tech")).json()[0]["status"] == "warning"
+    alarm = client.get("/alarms", headers=auth("tech")).json()[0]
+    url = f"/alarms/{alarm['id']}/work-orders"
+    assert client.post(url, json={"assigned_to": 2}, headers=auth("tech")).status_code == 403
+    assert client.post(url, json={"assigned_to": 1}, headers=auth("admin")).status_code == 422
+    order = client.post(url, json={"assigned_to": 2}, headers=auth("admin"))
+    assert order.status_code == 201
+    assert client.post(url, json={"assigned_to": 2}, headers=auth("admin")).status_code == 409
+
+    complete = f"/work-orders/{order.json()['id']}/complete"
+    note = {"note": "Rulman değiştirildi."}
+    assert client.get("/work-orders", headers=auth("other")).json() == []
+    assert client.post(complete, json=note, headers=auth("other")).status_code == 404
+    assert client.post(complete, json={"note": "  "}, headers=auth("tech")).status_code == 422
+    done = client.post(complete, json=note, headers=auth("tech"))
+    assert done.status_code == 200 and done.json()["status"] == "completed"
+    assert client.post(complete, json=note, headers=auth("tech")).status_code == 409
+    assert client.get("/alarms", headers=auth("tech")).json() == []
+    assert client.get("/machines", headers=auth("tech")).json()[0]["status"] == "normal"
+
+
+def test_live_stream(client, db, auth):
+    assert hub.listening.wait(5)
+    with client.websocket_connect("/live") as socket:
+        socket.send_text(auth("tech")["Authorization"].removeprefix("Bearer "))
+        assert socket.receive_json() == {"type": "ready"}
+        save_reading(db, reading(0))
+        event = socket.receive_json()
+        assert event["type"] == "reading" and event["reading"]["seq"] == 0
+
+
+def test_live_stream_rejects_invalid_token(client):
+    with client.websocket_connect("/live") as socket:
+        socket.send_text("bozuk")
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+    assert closed.value.code == 4401

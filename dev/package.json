@@ -1,0 +1,12 @@
+{
+  "name": "makinenabiz-dev",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node services.mjs"
+  },
+  "dependencies": {
+    "aedes": "^2.1.0",
+    "embedded-postgres": "^17.12.0-beta.19"
+  }
+}

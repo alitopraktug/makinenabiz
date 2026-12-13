@@ -1,0 +1,132 @@
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
+Number = Annotated[float, Field(allow_inf_nan=False)]
+Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+NonNegative = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LoginIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=200)
+
+
+class UserOut(Out):
+    id: int
+    name: str
+    email: str
+    role: Literal["admin", "technician"]
+
+
+class LoginOut(BaseModel):
+    token: str
+    user: UserOut
+
+
+class Limits(BaseModel):
+    warning_limit: Positive
+    critical_limit: Positive
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.critical_limit <= self.warning_limit:
+            raise ValueError("Kritik sınır uyarı sınırından büyük olmalı.")
+        return self
+
+
+class SensorIn(Limits):
+    key: Key
+    name: Name
+
+
+class MachineIn(BaseModel):
+    name: Name
+    location: Name
+    sensors: list[SensorIn] = Field(min_length=1, max_length=20)
+
+
+class SensorOut(Out):
+    id: int
+    key: str
+    name: str
+    warning_limit: float
+    critical_limit: float
+
+
+class MachineOut(Out):
+    id: int
+    name: str
+    location: str
+    status: Literal["normal", "warning", "critical"]
+    sensors: list[SensorOut]
+
+
+class ReadingIn(BaseModel):
+    sensor_key: Key
+    run_id: str = Field(min_length=1, max_length=64, pattern=r"^[\w.-]+$")
+    seq: int = Field(ge=0, le=2_147_483_647)
+    measured_at: AwareDatetime
+    rms: NonNegative
+    kurtosis: Number
+    skewness: Number
+    peak: NonNegative
+    crest_factor: NonNegative
+
+
+class ReadingOut(Out):
+    id: int
+    sensor_id: int
+    run_id: str
+    seq: int
+    measured_at: datetime
+    rms: float
+    kurtosis: float
+    skewness: float
+    peak: float
+    crest_factor: float
+    anomaly_score: float | None
+
+
+class AlarmOut(BaseModel):
+    id: int
+    sensor_id: int
+    sensor_name: str
+    machine_id: int
+    machine_name: str
+    severity: str
+    reason: str
+    status: str
+    opened_at: datetime
+    resolved_at: datetime | None
+    work_order_id: int | None
+
+
+class WorkOrderIn(BaseModel):
+    assigned_to: int
+
+
+class CompleteIn(BaseModel):
+    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=2000)]
+
+
+class WorkOrderOut(BaseModel):
+    id: int
+    alarm_id: int
+    machine_name: str
+    sensor_name: str
+    reason: str
+    severity: str
+    assigned_to: int
+    technician_name: str
+    status: str
+    note: str | None
+    created_at: datetime
+    completed_at: datetime | None

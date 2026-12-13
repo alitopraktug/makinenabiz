@@ -1,0 +1,65 @@
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from .events import publish
+from .models import Alarm, Reading, Sensor
+from .schemas import ReadingIn, ReadingOut
+
+# Tek bir sıçrama yerine art arda gelen ölçümler alarm açar.
+CONSECUTIVE = 3
+
+
+def save_reading(db: Session, data: ReadingIn) -> Reading | None:
+    """Ölçümü kaydeder; mesaj daha önce işlendiyse None döner. Bilinmeyen sensörde LookupError verir."""
+    # Satır kilidi, aynı sensörün alarm değerlendirmelerini sıraya koyar.
+    sensor = db.scalar(select(Sensor).where(Sensor.key == data.sensor_key).with_for_update())
+    if sensor is None:
+        raise LookupError(data.sensor_key)
+    reading = db.scalar(
+        insert(Reading)
+        .values(sensor_id=sensor.id, **data.model_dump(exclude={"sensor_key"}))
+        .on_conflict_do_nothing(constraint="uq_readings_message")
+        .returning(Reading)
+    )
+    if reading is None:
+        db.rollback()
+        return None
+    evaluate_alarm(db, sensor, reading)
+    publish(db, "reading", reading=ReadingOut.model_validate(reading).model_dump(mode="json"))
+    db.commit()
+    return reading
+
+
+def evaluate_alarm(db: Session, sensor: Sensor, reading: Reading) -> None:
+    last_resolved = db.scalar(
+        select(Alarm.resolved_at)
+        .where(Alarm.sensor_id == sensor.id, Alarm.status == "resolved")
+        .order_by(Alarm.resolved_at.desc())
+        .limit(1)
+    )
+    query = select(Reading).where(Reading.sensor_id == sensor.id, Reading.run_id == reading.run_id)
+    if last_resolved is not None:
+        query = query.where(Reading.received_at > last_resolved)
+    recent = db.scalars(query.order_by(Reading.seq.desc()).limit(CONSECUTIVE)).all()
+    # Geç gelen eski bir mesaj güncel durumu değiştirmemeli.
+    if len(recent) < CONSECUTIVE or recent[0].id != reading.id:
+        return
+
+    lowest = min(item.rms for item in recent)
+    if lowest < sensor.warning_limit:
+        return
+    severity = "critical" if lowest >= sensor.critical_limit else "warning"
+    limit = sensor.critical_limit if severity == "critical" else sensor.warning_limit
+    reason = f"RMS art arda {CONSECUTIVE} ölçümde {limit:g} sınırını aştı (son değer {reading.rms:.3f})."
+
+    active = db.scalar(select(Alarm).where(Alarm.sensor_id == sensor.id, Alarm.status != "resolved"))
+    if active is None:
+        active = Alarm(sensor_id=sensor.id, severity=severity, reason=reason)
+        db.add(active)
+    elif active.severity == "warning" and severity == "critical":
+        active.severity, active.reason = severity, reason
+    else:
+        return
+    db.flush()
+    publish(db, "alarm", alarm_id=active.id)

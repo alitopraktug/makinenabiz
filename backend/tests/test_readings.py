@@ -1,0 +1,130 @@
+import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import numpy as np
+import paho.mqtt.client as mqtt
+import pytest
+from simulator.features import features
+from simulator.sources import synthetic
+from sqlalchemy import func, select
+
+from app.config import settings
+from app.db import SessionLocal
+from app.ingest import Ingestor
+from app.models import Alarm, Reading
+from app.readings import save_reading
+
+from .conftest import reading
+
+
+def count(db, model):
+    db.rollback()
+    return db.scalar(select(func.count()).select_from(model))
+
+
+def test_duplicate_message_is_saved_once(db):
+    assert save_reading(db, reading(0)) is not None
+    assert save_reading(db, reading(0)) is None
+    assert count(db, Reading) == 1
+
+
+def test_alarm_needs_consecutive_high_readings(db):
+    for seq, rms in enumerate([1.5, 1.5, 0.5, 1.5, 1.5]):
+        save_reading(db, reading(seq, rms))
+    assert count(db, Alarm) == 0
+    save_reading(db, reading(5, 1.5))
+    assert count(db, Alarm) == 1
+
+
+def test_active_alarm_escalates_without_duplicate(db):
+    for seq, rms in enumerate([1.5] * 4 + [2.5] * 4 + [1.5] * 3):
+        save_reading(db, reading(seq, rms))
+    assert db.scalars(select(Alarm.severity)).all() == ["critical"]
+
+
+def test_late_message_does_not_open_alarm(db):
+    for seq, rms in ((0, 1.5), (2, 1.5), (3, 0.5), (1, 1.5)):
+        save_reading(db, reading(seq, rms))
+    assert count(db, Alarm) == 0
+
+
+def test_concurrent_messages_open_one_alarm(db):
+    def save(seq):
+        with SessionLocal() as session:
+            save_reading(session, reading(seq, 1.5))
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(save, range(30)))
+    assert count(db, Reading) == 30
+    assert count(db, Alarm) <= 1
+    save_reading(db, reading(30, 1.5))
+    assert count(db, Alarm) == 1
+
+
+def test_bad_messages_are_skipped(db):
+    ingestor = Ingestor("unused")
+    valid = json.loads(reading(0).model_dump_json())
+    for change in ({"rms": float("nan")}, {"rms": -1}, {"seq": "x"}, {"measured_at": "2026-01-01T00:00:00"}):
+        assert ingestor.process(json.dumps(valid | change).encode())
+    assert ingestor.process(b"\xff{")
+    assert ingestor.process(json.dumps(valid | {"sensor_key": "yok"}).encode())
+    assert count(db, Reading) == 0
+
+
+def test_messages_sent_while_ingestor_is_down_are_saved(db):
+    """Servis kapalıyken gönderilen QoS 1 mesajları açılınca işlenir."""
+    client_id = f"test-{uuid4().hex}"
+    publisher = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    publisher.connect(settings.mqtt_host, settings.mqtt_port)
+    publisher.loop_start()
+
+    def send(seqs):
+        for seq in seqs:
+            publisher.publish(
+                "makinenabiz/sensors/motor/readings", reading(seq).model_dump_json(), qos=1
+            ).wait_for_publish(5)
+
+    def run_until(expected):
+        ingestor = Ingestor(client_id)
+        subscribed = threading.Event()
+        ingestor.client.on_subscribe = lambda *args: subscribed.set()
+        thread = threading.Thread(target=ingestor.run)
+        thread.start()
+        try:
+            assert subscribed.wait(5)
+            if expected == 5:
+                send(range(5))
+            deadline = time.monotonic() + 10
+            while count(db, Reading) < expected and time.monotonic() < deadline:
+                time.sleep(0.05)
+        finally:
+            ingestor.stop()
+            thread.join(5)
+        assert not thread.is_alive()
+
+    try:
+        run_until(5)
+        send(range(5, 25))
+        assert count(db, Reading) == 5
+        run_until(25)
+        db.rollback()
+        assert db.scalars(select(Reading.seq).order_by(Reading.seq)).all() == list(range(25))
+    finally:
+        publisher.disconnect()
+        publisher.loop_stop()
+
+
+def test_signal_features():
+    result = features(np.sin(np.linspace(0, 20 * np.pi, 20_000, endpoint=False)))
+    assert result["rms"] == pytest.approx(0.7071, abs=1e-3)
+    assert result["kurtosis"] == pytest.approx(1.5, abs=1e-3)
+    with pytest.raises(ValueError):
+        features(np.array([1, np.nan]))
+
+
+def test_synthetic_source_degrades():
+    values = [features(signal)["rms"] for _, signal in synthetic(20)]
+    assert max(values[:10]) < 0.15 < 0.25 < values[-1]
