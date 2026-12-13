@@ -55,6 +55,7 @@ header :focus-visible { outline-color: #fff; outline-offset: -4px; }
 .status svg { width: 16px; height: 16px; flex: none; }
 .status.critical svg { fill: var(--red); }
 .status.warning svg { fill: var(--amber); }
+.status.drift svg { fill: #2a69b8; }
 .status.normal svg { fill: #3b8358; }
 .status.silent svg { stroke: var(--muted); }
 
@@ -83,6 +84,7 @@ header :focus-visible { outline-color: #fff; outline-offset: -4px; }
 :is(.faceplate, .urgent, .login) .ring text { fill: var(--ink); }
 :is(.faceplate, .urgent) .status.critical svg { fill: #ff8d7d; }
 :is(.faceplate, .urgent) .status.warning svg { fill: #ffbe32; }
+:is(.faceplate, .urgent) .status.drift svg { fill: #9fcbff; }
 :is(.faceplate, .urgent) .status.normal svg { fill: #e7efe9; }
 :is(.faceplate, .urgent) .status.silent svg { stroke: #e7efe9; }
 

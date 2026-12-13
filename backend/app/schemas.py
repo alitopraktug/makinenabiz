@@ -64,6 +64,7 @@ class SensorOut(Out):
 class SensorLiveOut(SensorOut):
     run_id: str | None
     trend: list[float]
+    scores: list[float | None]
     data_age_seconds: float | None
 
 

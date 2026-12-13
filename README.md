@@ -22,7 +22,14 @@ Simülatör → MQTT (QoS 1) → Veri alma servisi → PostgreSQL → FastAPI �
 | MQTT mesajı veritabanına yazıldıktan sonra onaylanır | Servis kapanırsa mesaj broker'da bekler |
 | `(sensor_id, run_id, seq)` benzersizdir | QoS 1 aynı mesajı iki kez getirebilir |
 | Aktif alarm için kısmi benzersiz indeks vardır | Eşzamanlı ölçümler ikinci alarm açamaz |
+| Bekleyen ölçümler en fazla 100'lük gruplar hâlinde kaydedilir | Yoğunlukta veritabanı işlemleri azalır; onay yine kayıttan sonra verilir |
 | Canlı olaylar PostgreSQL `NOTIFY` ile taşınır | Yalnızca kaydedilen değişiklik yayınlanır, ek servis gerekmez |
+
+## Erken uyarı
+
+Her çalıştırmanın ilk 20 ölçümü makinenin sağlıklı hâli kabul edilir. Sonraki ölçümlerde RMS ve kurtosis bu dönemden kaç standart sapma uzakta, hesaplanır. Art arda üç ölçüm 5 veya üzerindeyse panel "Normalinden sapıyor" der. Bu durum alarm veya iş emri açmaz; onları yalnızca belirlenen sınırlar açar.
+
+5 değeri yapay veriyle seçildi, gerçek rulman verisiyle henüz doğrulanmadı.
 
 ## Docker ile çalıştırma
 
@@ -71,7 +78,7 @@ Ana klasörde, bozulan bir rulmanı taklit etmek için:
 .venv\Scripts\python -m simulator.publish --sensor motor-1-rulman --interval 0.5
 ```
 
-Sağlıklı veri için `--healthy`, IMS verisi için `--ims-dir KLASÖR --channel 1` ekle.
+Erken uyarıyı görmek için `--count 100 --stop-after 79`, sağlıklı veri için `--healthy`, IMS verisi için `--ims-dir KLASÖR --channel 1` ekle.
 
 ## Model karşılaştırması
 
@@ -88,8 +95,27 @@ cd backend
 
 Testler gerçek PostgreSQL ve MQTT kullanır; yetkiler, tekrar eden ve bozuk mesajlar, eşzamanlı alarm, servis kapalıyken gelen veriler ve canlı yayın kontrol edilir.
 
+## Yük testi
+
+50 sensör, 15 saniye, tek veri alma süreci. Geliştirme bilgisayarında (Windows, PostgreSQL 17, yerel test broker'ı), alarm açmayan ölçümlerle:
+
+| Gönderilen | İlk sürüm | Şimdi |
+|---|---|---|
+| 200/sn | 195/sn, p95 320 ms | 200/sn, p95 6 ms |
+| 400/sn | ölçülmedi | 400/sn, p95 72 ms |
+| 1000/sn | 184/sn | 423/sn |
+
+Hiçbir denemede mesaj kaybolmadı. 1000/sn'de mesajlar sırada bekler ve gecikme saniyelere çıkar; tek sürecin sınırı saniyede yaklaşık 420 ölçümdür. Kazanç, mesaj başına veritabanı gidiş gelişini 7'den 3'e indirmekten ve toplu kayıttan geldi.
+
+Diğer veri alma servisini kapatıp `backend` klasöründe çalıştır:
+
+```powershell
+$env:PYTHONPATH = ".;.."
+..\.venv\Scripts\python -m loadtest.run --sensors 50 --rate 200 --seconds 15
+```
+
 ## Sınırlar
 
 - MQTT broker'ı yerel kullanım içindir; kimlik doğrulama ve TLS yoktur.
-- Giriş denemelerine sınır yoktur. İnternete açmadan önce eklenmelidir.
-- Anomali modeli canlı sisteme bağlı değildir; alarmları sabit eşikler açar.
+- Beş hatalı girişten sonra aynı adres ve e-posta 15 dakika bekletilir. Sayaç bellektedir; birden fazla API süreci veya ters vekil sunucu varsa ortak bir çözüm gerekir.
+- Isolation Forest canlı sisteme bağlı değildir; panel daha basit olan sapma skorunu kullanır.

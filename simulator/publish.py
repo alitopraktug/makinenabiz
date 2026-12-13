@@ -2,6 +2,7 @@
 import argparse
 import json
 import time
+from itertools import islice
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--channel", type=int, default=1)
     parser.add_argument("--count", type=int, default=120, help="Yapay ölçüm sayısı")
     parser.add_argument("--healthy", action="store_true", help="Yapay sinyalde arıza oluşturma")
+    parser.add_argument("--stop-after", type=int, help="Arıza ilerlemeden durmak için gönderilecek ilk ölçüm sayısı")
     parser.add_argument("--interval", type=float, default=1.0, help="Ölçümler arasındaki saniye")
     parser.add_argument("--run-id", default=None)
     parser.add_argument("--host", default="127.0.0.1")
@@ -34,7 +36,7 @@ def main():
     client.loop_start()
     seq = -1
     try:
-        for seq, (measured_at, signal) in enumerate(source):
+        for seq, (measured_at, signal) in enumerate(islice(source, args.stop_after)):
             message = {
                 "sensor_key": args.sensor, "run_id": run_id, "seq": seq,
                 "measured_at": measured_at.isoformat(), **features(signal),

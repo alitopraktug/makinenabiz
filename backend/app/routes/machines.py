@@ -15,16 +15,17 @@ router = APIRouter(tags=["machines"])
 
 # Her sensörün son çalıştırmasındaki son ölçümler; halkayı ek istek yapmadan çizmek için.
 TRENDS = text("""
-    SELECT s.id, latest.run_id, recent.trend, recent.age
+    SELECT s.id, latest.run_id, recent.trend, recent.scores, recent.age
     FROM sensors s
     JOIN LATERAL (
         SELECT run_id FROM readings WHERE sensor_id = s.id ORDER BY id DESC LIMIT 1
     ) latest ON true
     JOIN LATERAL (
         SELECT array_agg(rms ORDER BY seq) AS trend,
+               array_agg(anomaly_score ORDER BY seq) AS scores,
                EXTRACT(EPOCH FROM clock_timestamp() - max(received_at))::float AS age
         FROM (
-            SELECT seq, rms, received_at FROM readings
+            SELECT seq, rms, anomaly_score, received_at FROM readings
             WHERE sensor_id = s.id AND run_id = latest.run_id ORDER BY seq DESC LIMIT 72
         ) last_readings
     ) recent ON true
@@ -42,6 +43,7 @@ def machine_views(db: Session, machines: list[Machine]) -> list[dict]:
         return SensorOut.model_validate(sensor).model_dump() | {
             "run_id": live.run_id if live else None,
             "trend": live.trend if live else [],
+            "scores": live.scores[-3:] if live else [],
             "data_age_seconds": max(live.age, 0) if live else None,
         }
 

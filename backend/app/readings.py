@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from .drift import drift_score
 from .events import publish
 from .models import Alarm, Reading, Sensor
 from .schemas import ReadingIn, ReadingOut
@@ -11,27 +12,41 @@ CONSECUTIVE = 3
 
 
 def save_reading(db: Session, data: ReadingIn) -> Reading | None:
-    """Ölçümü kaydeder; mesaj daha önce işlendiyse None döner. Bilinmeyen sensörde LookupError verir."""
-    # Satır kilidi, aynı sensörün alarm değerlendirmelerini sıraya koyar.
-    sensor = db.scalar(select(Sensor).where(Sensor.key == data.sensor_key).with_for_update())
-    if sensor is None:
-        raise LookupError(data.sensor_key)
-    reading = db.scalar(
-        insert(Reading)
-        .values(sensor_id=sensor.id, **data.model_dump(exclude={"sensor_key"}))
-        .on_conflict_do_nothing(constraint="uq_readings_message")
-        .returning(Reading)
-    )
-    if reading is None:
-        db.rollback()
-        return None
-    evaluate_alarm(db, sensor, reading)
-    publish(db, "reading", reading=ReadingOut.model_validate(reading).model_dump(mode="json"))
+    """Tek ölçümü ekler ve işlemi tamamlar."""
+    reading = add_reading(db, lock_sensors(db, {data.sensor_key})[data.sensor_key], data)
     db.commit()
     return reading
 
 
+def lock_sensors(db: Session, keys: set[str]) -> dict[str, Sensor]:
+    """Satır kilidi, aynı sensörün alarm değerlendirmelerini sıraya koyar. Sabit sıra kilitlenmeyi önler."""
+    query = select(Sensor).where(Sensor.key.in_(keys)).order_by(Sensor.id).with_for_update()
+    return {sensor.key: sensor for sensor in db.scalars(query)}
+
+
+def add_reading(db: Session, sensor: Sensor, data: ReadingIn) -> Reading | None:
+    """Ölçümü işleme ekler; daha önce kaydedildiyse None döner. Sensör önceden kilitlenmiş olmalı."""
+    reading = db.scalar(
+        insert(Reading)
+        .values(
+            sensor_id=sensor.id,
+            anomaly_score=drift_score(db, sensor.id, data),
+            **data.model_dump(exclude={"sensor_key"}),
+        )
+        .on_conflict_do_nothing(constraint="uq_readings_message")
+        .returning(Reading)
+    )
+    if reading is None:
+        return None
+    evaluate_alarm(db, sensor, reading)
+    publish(db, "reading", reading=ReadingOut.model_validate(reading).model_dump(mode="json"))
+    return reading
+
+
 def evaluate_alarm(db: Session, sensor: Sensor, reading: Reading) -> None:
+    # Son ölçüm sınırın altındaysa art arda aşım olamaz; sağlıklı veride sorguya gerek kalmaz.
+    if reading.rms < sensor.warning_limit:
+        return
     last_resolved = db.scalar(
         select(Alarm.resolved_at)
         .where(Alarm.sensor_id == sensor.id, Alarm.status == "resolved")

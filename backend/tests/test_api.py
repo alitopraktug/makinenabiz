@@ -5,6 +5,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from app.config import settings
+from app.limiter import AttemptLimiter
 from app.main import hub
 from app.readings import save_reading
 
@@ -27,6 +28,31 @@ def test_login(client):
     assert "password_hash" not in ok.json()["user"]
     for email in ("admin@example.test", "missing@example.test"):
         assert client.post("/auth/login", json={"email": email, "password": "wrong"}).status_code == 401
+
+
+def test_repeated_failed_logins_are_blocked(client):
+    def attempt(email, password):
+        return client.post("/auth/login", json={"email": email, "password": password})
+
+    for _ in range(5):
+        assert attempt("admin@example.test", "wrong").status_code == 401
+    blocked = attempt("ADMIN@example.test", PASSWORD)
+    assert blocked.status_code == 429 and 0 < int(blocked.headers["Retry-After"]) <= 900
+    assert attempt("tech@example.test", PASSWORD).status_code == 200
+
+
+def test_attempt_limit_expires(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr("app.limiter.time.monotonic", lambda: now[0])
+    attempts = AttemptLimiter(attempts=2, window=10, capacity=2)
+    attempts.fail("a")
+    attempts.fail("a")
+    assert attempts.retry_after("a") == 11
+    now[0] += 10
+    assert attempts.retry_after("a") == 0
+    for key in "bcd":
+        attempts.fail(key)
+    assert len(attempts.failures) == 2
 
 
 def test_invalid_tokens_are_rejected(client):
@@ -69,6 +95,7 @@ def test_machines_include_trend_and_data_age(client, db, auth):
     sensor = client.get("/machines", headers=auth("tech")).json()[0]["sensors"][0]
     assert sensor["run_id"] == "run-1"
     assert sensor["trend"] == pytest.approx([0.1, 0.2, 0.3])
+    assert sensor["scores"] == [None, None, None]
     assert 0 <= sensor["data_age_seconds"] < 10
 
 

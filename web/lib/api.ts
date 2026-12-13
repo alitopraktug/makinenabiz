@@ -1,7 +1,7 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type User = { id: number; name: string; email: string; role: "admin" | "technician" };
-export type Sensor = { id: number; key: string; name: string; warning_limit: number; critical_limit: number; run_id: string | null; trend: number[]; data_age_seconds: number | null };
+export type Sensor = { id: number; key: string; name: string; warning_limit: number; critical_limit: number; run_id: string | null; trend: number[]; scores: (number | null)[]; data_age_seconds: number | null };
 export type Status = "normal" | "warning" | "critical";
 export type Machine = { id: number; name: string; location: string; status: Status; sensors: Sensor[] };
 export type Reading = {

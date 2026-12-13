@@ -10,6 +10,7 @@ import pytest
 from simulator.features import features
 from simulator.sources import synthetic
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 
 from app.config import settings
 from app.db import SessionLocal
@@ -45,6 +46,24 @@ def test_active_alarm_escalates_without_duplicate(db):
     assert db.scalars(select(Alarm.severity)).all() == ["critical"]
 
 
+def test_drift_warns_before_the_alarm_limit(db):
+    """Sağlıklı veride sessiz kalır, bozulmayı sınır aşılmadan önce gösterir."""
+    def scores(healthy, run_id):
+        result = []
+        for seq, (_, signal) in enumerate(synthetic(100, seed=3, healthy=healthy)):
+            saved = save_reading(db, reading(seq, run_id=run_id, **features(signal)))
+            result.append((saved.rms, saved.anomaly_score))
+        return result
+
+    healthy = scores(True, "healthy")
+    assert [score for _, score in healthy[:20]] == [None] * 20
+    assert max(score for _, score in healthy[20:]) < 5
+    failing = scores(False, "failing")
+    first_drift = next(index for index, (_, score) in enumerate(failing) if score and score >= 5)
+    first_limit = next(index for index, (rms, _) in enumerate(failing) if rms >= 0.15)
+    assert 60 <= first_drift < first_limit
+
+
 def test_late_message_does_not_open_alarm(db):
     for seq, rms in ((0, 1.5), (2, 1.5), (3, 0.5), (1, 1.5)):
         save_reading(db, reading(seq, rms))
@@ -68,10 +87,37 @@ def test_bad_messages_are_skipped(db):
     ingestor = Ingestor("unused")
     valid = json.loads(reading(0).model_dump_json())
     for change in ({"rms": float("nan")}, {"rms": -1}, {"seq": "x"}, {"measured_at": "2026-01-01T00:00:00"}):
-        assert ingestor.process(json.dumps(valid | change).encode())
-    assert ingestor.process(b"\xff{")
-    assert ingestor.process(json.dumps(valid | {"sensor_key": "yok"}).encode())
-    assert count(db, Reading) == 0
+        assert ingestor.process([json.dumps(valid | change).encode()])
+    unknown = json.dumps(valid | {"sensor_key": "yok"}).encode()
+    good = json.dumps(valid).encode()
+    assert ingestor.process([b"\xff{", unknown, good, good])
+    assert count(db, Reading) == 1
+
+
+def test_batch_is_retried_when_database_is_down(db, monkeypatch):
+    ingestor = Ingestor("unused")
+    monkeypatch.setattr(ingestor.stopping, "wait", lambda _: None)
+    calls = []
+
+    def flaky_session():
+        calls.append(1)
+        if len(calls) == 1:
+            raise OperationalError("SELECT 1", {}, Exception("kapalı"))
+        return SessionLocal()
+
+    monkeypatch.setattr("app.ingest.SessionLocal", flaky_session)
+    assert ingestor.process([reading(seq).model_dump_json().encode() for seq in range(3)])
+    assert len(calls) == 2 and count(db, Reading) == 3
+
+
+def test_messages_from_an_old_connection_are_not_acknowledged(monkeypatch):
+    ingestor = Ingestor("unused")
+    ingestor.connection = 2
+    acknowledged = []
+    monkeypatch.setattr(ingestor.client, "ack", lambda mid, qos: acknowledged.append(mid))
+    old, new = mqtt.MQTTMessage(mid=1), mqtt.MQTTMessage(mid=2)
+    ingestor.acknowledge([(1, old), (2, new)])
+    assert acknowledged == [2]
 
 
 def test_messages_sent_while_ingestor_is_down_are_saved(db):

@@ -18,6 +18,7 @@ from sqlalchemy import text  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Machine, Sensor, User  # noqa: E402
+from app.routes.auth import limiter  # noqa: E402
 from app.schemas import ReadingIn  # noqa: E402
 from app.security import create_token, hasher  # noqa: E402
 
@@ -49,6 +50,7 @@ def db():
 
 @pytest.fixture
 def client(db):
+    limiter.failures.clear()
     with TestClient(app) as test_client:
         yield test_client
 

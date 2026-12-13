@@ -20,7 +20,7 @@ jobs:
         with: { python-version: "3.13", cache: pip, cache-dependency-path: "**/requirements*.txt" }
       - run: docker run -d -p 1883:1883 -v "$PWD/dev/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" eclipse-mosquitto:2
       - run: pip install -r backend/requirements-dev.txt -r simulator/requirements.txt -r ml/requirements.txt
-      - run: ruff check . ../simulator ../ml
+      - run: ruff check . ../simulator ../ml ../loadtest
         working-directory: backend
       - run: pytest -q
         working-directory: backend

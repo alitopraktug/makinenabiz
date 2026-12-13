@@ -5,7 +5,8 @@ Plan: [docs/PLAN.md](docs/PLAN.md). Son güncelleme: 13 Aralık 2026.
 ## Biten
 - Gün 1-6: veritabanı, giriş ve roller, makine API'si, simülatör, MQTT veri alma, alarm, iş emri, canlı yayın, web paneli.
 - Arayüz makine bakımına göre yeniden tasarlandı: nabız halkası, tek bakım akışı, makine ekleme, sınır değiştirme, veri kesintisi uyarısı. Kararlar: [docs/TASARIM.md](docs/TASARIM.md).
-- 21 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
+- Erken uyarı skoru, giriş denemesi sınırı ve yük testi eklendi. Veri alma hızı saniyede 184'ten 423 ölçüme çıktı.
+- 26 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
 - ML karşılaştırma kodu yazıldı, yalnızca yapay veriyle test edildi.
 
 ## Henüz doğrulanmayan
@@ -15,8 +16,8 @@ Plan: [docs/PLAN.md](docs/PLAN.md). Son güncelleme: 13 Aralık 2026.
 ## Sıradaki
 1. Docker kurulumunu çalıştır ve düzelt.
 2. IMS 2. deneyiyle ayarla, 1. ve 3. deneyde ölç, sonucu README'ye ekle.
-3. Seçilen skoru `readings.anomaly_score` alanına yaz ve panelde göster.
-4. Giriş denemesi sınırı, yük testi, Flutter uygulaması, demo videosu.
+3. Erken uyarı eşiğini (5) IMS verisiyle doğrula.
+4. Flutter uygulaması, demo videosu.
 
 ## Notlar
 - Ölçümler `run_id` ile ayrılır; panel yalnızca son çalıştırmayı gösterir.
