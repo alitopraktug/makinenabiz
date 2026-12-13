@@ -1,5 +1,7 @@
 # MakineNabız
 
+[![CI](https://github.com/alitopraktug/makinenabiz/actions/workflows/ci.yml/badge.svg)](https://github.com/alitopraktug/makinenabiz/actions/workflows/ci.yml)
+
 Motor, pompa, fan ve kompresör gibi makinelerde arıza belirtisini erken fark eden, nereye bakılacağını söyleyen ve bakımı takip eden bir izleme uygulaması.
 
 | Bakım ekibinin sorusu | MakineNabız'ın cevabı |
@@ -77,6 +79,8 @@ docker compose up --build
 ```
 
 Panel `http://localhost:3000`, API belgesi `http://localhost:8000/docs` adresindedir. Demo hesapları `admin@makinenabiz.test` ve `teknisyen@makinenabiz.test`; şifreleri `DEMO_PASSWORD` değeridir.
+
+Bu kurulum her değişiklikte GitHub Actions'ta baştan derlenir. `dev/smoke.py` 60 ölçüm gönderir, kritik alarmın açıldığını ve teknisyen işi bitirince kapandığını doğrular.
 
 ## Docker olmadan çalıştırma (Windows)
 

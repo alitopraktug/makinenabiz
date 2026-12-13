@@ -10,13 +10,14 @@ Plan: [docs/PLAN.md](docs/PLAN.md). Son güncelleme: 13 Aralık 2026.
 - Genel makine arızasına genişletildi: sıcaklık ve motor akımı, olası neden ve kontrol listesi, erken uyarıdan iş verme, duruş maliyetine göre sıralama.
 - MetroPT-3 kompresör verisinde sınandı: 4 arızanın 4'ü fark edildi, 3'ü geç; ayda 4,2 yanlış uyarı. [docs/KOMPRESOR-DENEYI.md](docs/KOMPRESOR-DENEYI.md). Titreşim isteğe bağlı oldu, basınç eklendi.
 - Yükü hesaba katan "çalışma verimi" kuralı eklendi: sınav döneminde yanlış uyarı 10'dan 1'e indi, 2/2 arıza yakalandı. [docs/KOMPRESOR-YUK-DENEYI.md](docs/KOMPRESOR-YUK-DENEYI.md).
+- Docker kurulumu ve ana akış GitHub Actions'ta (Linux) geçiyor: [dev/smoke.py](dev/smoke.py).
 - 43 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
 
 ## Henüz doğrulanmayan
-- `docker-compose.yml`, Dockerfile'lar ve GitHub Actions hiç çalıştırılmadı.
+- Docker kurulumundaki panel tarayıcıda açılıp kullanılmadı; yalnızca sayfanın yanıt verdiği ve API akışı denendi. Windows'ta Docker denenmedi.
 
 ## Sıradaki
-1. Docker kurulumunu çalıştır ve düzelt.
+1. Docker kurulumunu panelden, tarayıcıyla dene.
 2. Dişli deneyini çalıştır: araç ve kurallar hazır, [docs/DISLI-DENEYI.md](docs/DISLI-DENEYI.md). Mendeley indirmede insan doğrulaması istiyor; dosyalar tarayıcıdan elle indirilmeli.
 3. Flutter uygulaması, demo videosu.
 
