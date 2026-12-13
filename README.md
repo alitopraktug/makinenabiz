@@ -29,7 +29,14 @@ Simülatör → MQTT (QoS 1) → Veri alma servisi → PostgreSQL → FastAPI �
 
 Her çalıştırmanın ilk 20 ölçümü makinenin sağlıklı hâli kabul edilir. Sonraki ölçümlerde RMS ve kurtosis bu dönemden kaç standart sapma uzakta, hesaplanır. Art arda üç ölçüm 5 veya üzerindeyse panel "Normalinden sapıyor" der. Bu durum alarm veya iş emri açmaz; onları yalnızca belirlenen sınırlar açar.
 
-5 değeri yapay veriyle seçildi, gerçek rulman verisiyle henüz doğrulanmadı.
+Kural yapay veriyle seçildi ve NASA'nın gerçek rulman deneylerinde değiştirilmeden denendi:
+
+- 2. deneyde bozulan rulman, kayıt bitmeden **72 saat** önce fark edildi. 3. deneyde bu süre 59 saat.
+- 1. deneyde makine uzun bir duruştan sonra farklı titreşti ve kural yanlış uyarı verdi. Bunun için yöneticiye, sağlam bulduğu makinede kullanacağı **Yeni normali öğren** düğmesi eklendi.
+
+Bütün tablolar ve sınırlar: [gerçek veri sonuçları](docs/SONUCLAR.md).
+
+![NASA verisiyle erken uyarı](docs/nasa-erken-uyari.png)
 
 ## Docker ile çalıştırma
 
@@ -82,7 +89,7 @@ Erken uyarıyı görmek için `--count 100 --stop-after 79`, sağlıklı veri i�
 
 ## Model karşılaştırması
 
-`ml.extract` IMS klasörünü özellik tablosuna çevirir. `ml.evaluate` sabit eşik ile Isolation Forest'ı karşılaştırır; ayar bir deneyde seçilir, diğer deneylerde değiştirilmeden ölçülür. **IMS sonuçları henüz üretilmedi.**
+`ml.extract` IMS klasörünü özellik tablosuna çevirir. `ml.evaluate` sabit eşik ile Isolation Forest'ı karşılaştırır; ayar bir deneyde seçilir, diğer deneylerde değiştirilmeden ölçülür. Gerçek veride Isolation Forest açık bir üstünlük sağlamadı; [sonuçlar](docs/SONUCLAR.md).
 
 ## Testler
 

@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { api, dateTime, number, type LiveEvent, type Machine, type Reading } from "@/lib/api";
-import { condition, isSilent, leadSensor, type Live, type Work } from "@/lib/state";
+import { condition, isDrifting, isSilent, leadSensor, type Live, type Work } from "@/lib/state";
 import { CareAction, History } from "./Care";
-import { LimitsDialog } from "./Forms";
+import { LimitsDialog, RelearnDialog } from "./Forms";
 import { explain } from "./Overview";
 import PulseRing from "./PulseRing";
 import Status from "./Status";
@@ -16,7 +16,7 @@ type Props = { machine: Machine; token: string; events: EventTarget; live: Live;
 export default function MachineDetail({ machine, token, events, live, work }: Props) {
   const [sensorId, setSensorId] = useState(() => leadSensor(machine).id);
   const [readings, setReadings] = useState<Reading[] | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"limits" | "normal" | null>(null);
   const sensor = machine.sensors.find((item) => item.id === sensorId) ?? machine.sensors[0];
   const alarm = work.alarms.find((item) => item.sensor_id === sensor.id);
   const history = work.orders.filter((order) => order.machine_id === machine.id && order.status === "completed");
@@ -63,7 +63,8 @@ export default function MachineDetail({ machine, token, events, live, work }: Pr
           <dl>
             <div><dt>Uyarı sınırı</dt><dd>{number(sensor.warning_limit)}</dd></div>
             <div><dt>Kritik sınır</dt><dd>{number(sensor.critical_limit)}</dd></div>
-            {work.user.role === "admin" && <button onClick={() => setEditing(true)}>Sınırları değiştir</button>}
+            {work.user.role === "admin" && <button onClick={() => setEditing("limits")}>Sınırları değiştir</button>}
+            {work.user.role === "admin" && !alarm && isDrifting(sensor) && <button onClick={() => setEditing("normal")}>Yeni normali öğren</button>}
           </dl>
           <p className="ring-help">Halka son 72 ölçümü gösterir, en yenisi üsttedir. Düzgün daire sağlıklı, dışa taşan iz artan titreşim demektir.</p>
         </div>
@@ -94,7 +95,8 @@ export default function MachineDetail({ machine, token, events, live, work }: Pr
         </details>
       )}
       {history.length > 0 && <section className="history"><h2>Bakım geçmişi</h2><History orders={history} machineName={false} /></section>}
-      {editing && <LimitsDialog sensor={sensor} act={work.act} onClose={() => setEditing(false)} />}
+      {editing === "limits" && <LimitsDialog sensor={sensor} act={work.act} onClose={() => setEditing(null)} />}
+      {editing === "normal" && <RelearnDialog sensor={sensor} act={work.act} onClose={() => setEditing(null)} />}
     </>
   );
 }

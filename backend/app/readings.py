@@ -30,7 +30,7 @@ def add_reading(db: Session, sensor: Sensor, data: ReadingIn) -> Reading | None:
         insert(Reading)
         .values(
             sensor_id=sensor.id,
-            anomaly_score=drift_score(db, sensor.id, data),
+            anomaly_score=drift_score(db, sensor, data),
             **data.model_dump(exclude={"sensor_key"}),
         )
         .on_conflict_do_nothing(constraint="uq_readings_message")

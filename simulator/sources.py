@@ -24,8 +24,8 @@ def synthetic(count: int, seed: int = 7, healthy: bool = False) -> Iterator[Snap
         yield start + timedelta(minutes=10 * index), signal
 
 
-def ims(directory: Path, channel: int) -> Iterator[Snapshot]:
-    """IMS/NASA klasöründeki ölçümleri dosya adındaki zamana göre okur. Kanal numarası 1'den başlar."""
+def ims_files(directory: Path) -> list[tuple[datetime, Path]]:
+    """Ölçüm dosyalarını adlarındaki zamana göre sıralar; diğer dosyaları atlar."""
     files = []
     for path in directory.iterdir():
         try:
@@ -35,5 +35,10 @@ def ims(directory: Path, channel: int) -> Iterator[Snapshot]:
         files.append((measured_at, path))
     if not files:
         raise FileNotFoundError(f"IMS ölçüm dosyası bulunamadı: {directory}")
-    for measured_at, path in sorted(files):
+    return sorted(files)
+
+
+def ims(directory: Path, channel: int) -> Iterator[Snapshot]:
+    """IMS/NASA klasöründeki tek kanalı okur. Kanal numarası 1'den başlar."""
+    for measured_at, path in ims_files(directory):
         yield measured_at, np.loadtxt(path, usecols=channel - 1)

@@ -1,8 +1,11 @@
 import numpy as np
 import pytest
+from ml import early_warning
 from ml.evaluate import FIELDS, METHODS, Run, choose_margin, measure
 from simulator.features import features
 from simulator.sources import ims, synthetic
+
+from app import drift
 
 
 def make_run(seed, healthy=False):
@@ -30,3 +33,13 @@ def test_ims_files_are_read_in_time_order(tmp_path):
         (tmp_path / name).write_text(f"0\t{value}\n0\t{value}\n")
     (tmp_path / "notlar.txt").write_text("atlanır")
     assert [signal.tolist() for _, signal in ims(tmp_path, 2)] == [[1, 1], [2, 2]]
+
+
+def test_early_warning_matches_the_live_rule():
+    assert (early_warning.BASELINE, early_warning.MIN_SPREAD) == (drift.BASELINE, drift.MIN_SPREAD)
+    values = np.full((120, len(FIELDS)), 3.0)
+    values[:, 0] = 0.1
+    values[40:, 0] = 0.15
+    active = early_warning.warnings(values)
+    assert not active[:42].any() and active[42:].all()
+    assert not early_warning.warnings(values, (40,)).any()

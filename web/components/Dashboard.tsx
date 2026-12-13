@@ -85,7 +85,7 @@ export default function Dashboard({ session, onLogout }: { session: Session; onL
       await refresh();
       setNotice(path.endsWith("/complete") ? "Bakım tamamlandı. Titreşim yeniden sınırı aşarsa yeni alarm açılır."
         : path.endsWith("/work-orders") ? "İş teknisyene verildi." : path.endsWith("/limits") ? "Sınırlar kaydedildi."
-          : path === "/machines" ? "Makine eklendi. Sensörden ölçüm bekleniyor." : "Alarm görüldü olarak işaretlendi.");
+          : path.endsWith("/baseline") ? "Makinenin yeni normali öğreniliyor. 20 ölçüm sonra tamamlanır." : path === "/machines" ? "Makine eklendi. Sensörden ölçüm bekleniyor." : "Alarm görüldü olarak işaretlendi.");
       return true;
     } catch (reason) {
       setError((reason as Error).message);

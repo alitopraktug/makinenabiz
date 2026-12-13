@@ -78,6 +78,29 @@ def test_only_admin_manages_machines(client, auth):
     assert client.patch("/sensors/1/limits", json=limits, headers=auth("admin")).json()["critical_limit"] == 4
 
 
+def test_admin_can_relearn_the_normal_level(client, db, auth):
+    def scores():
+        return client.get("/machines", headers=auth("tech")).json()[0]["sensors"][0]["scores"]
+
+    def send(start, count, rms):
+        for seq in range(start, start + count):
+            save_reading(db, reading(seq, rms))
+
+    send(0, 20, 0.5)
+    send(20, 3, 0.8)
+    assert min(scores()) > 5
+    assert client.post("/sensors/1/baseline", headers=auth("tech")).status_code == 403
+    assert client.post("/sensors/1/baseline", headers=auth("admin")).status_code == 200
+    assert scores() == []
+    db.expire_all()
+    send(23, 20, 0.8)
+    assert scores() == [None] * 3
+    send(43, 3, 0.8)
+    assert scores() == [0, 0, 0]
+    send(46, 3, 1.5)
+    assert client.post("/sensors/1/baseline", headers=auth("admin")).status_code == 409
+
+
 def test_readings_are_paginated(client, db, auth):
     for seq in range(5):
         save_reading(db, reading(seq))

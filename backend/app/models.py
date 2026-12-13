@@ -41,6 +41,8 @@ class Sensor(Base):
     name: Mapped[str] = mapped_column(String(100))
     warning_limit: Mapped[float]
     critical_limit: Mapped[float]
+    # Yönetici makineyi sağlıklı bulursa normal, bu andan sonraki ölçümlerden yeniden öğrenilir.
+    baseline_since: Mapped[datetime | None]
     machine: Mapped[Machine] = relationship(back_populates="sensors")
 
 

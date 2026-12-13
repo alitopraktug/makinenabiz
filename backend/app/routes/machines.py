@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -22,7 +22,8 @@ TRENDS = text("""
     ) latest ON true
     JOIN LATERAL (
         SELECT array_agg(rms ORDER BY seq) AS trend,
-               array_agg(anomaly_score ORDER BY seq) AS scores,
+               array_agg(anomaly_score ORDER BY seq)
+                   FILTER (WHERE s.baseline_since IS NULL OR received_at > s.baseline_since) AS scores,
                EXTRACT(EPOCH FROM clock_timestamp() - max(received_at))::float AS age
         FROM (
             SELECT seq, rms, anomaly_score, received_at FROM readings
@@ -43,7 +44,7 @@ def machine_views(db: Session, machines: list[Machine]) -> list[dict]:
         return SensorOut.model_validate(sensor).model_dump() | {
             "run_id": live.run_id if live else None,
             "trend": live.trend if live else [],
-            "scores": live.scores[-3:] if live else [],
+            "scores": (live.scores or [])[-3:] if live else [],
             "data_age_seconds": max(live.age, 0) if live else None,
         }
 
@@ -128,5 +129,19 @@ def update_limits(sensor_id: int, data: Limits, db: Db, _: Admin):
     if sensor is None:
         raise HTTPException(404, "Sensör bulunamadı.")
     sensor.warning_limit, sensor.critical_limit = data.warning_limit, data.critical_limit
+    db.commit()
+    return sensor
+
+
+@router.post("/sensors/{sensor_id}/baseline", response_model=SensorOut)
+def relearn_baseline(sensor_id: int, db: Db, _: Admin):
+    """Makine bilinçli olarak değiştiğinde normalini yeniden öğretir. Alarm sınırlarını etkilemez."""
+    sensor = db.get(Sensor, sensor_id)
+    if sensor is None:
+        raise HTTPException(404, "Sensör bulunamadı.")
+    active = select(Alarm.id).where(Alarm.sensor_id == sensor_id, Alarm.status != "resolved")
+    if db.scalar(active) is not None:
+        raise HTTPException(409, "Önce açık alarmın bakımını tamamla.")
+    sensor.baseline_since = func.clock_timestamp()
     db.commit()
     return sensor

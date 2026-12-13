@@ -70,6 +70,23 @@ export function LimitsDialog({ sensor, act, onClose }: { sensor: Sensor; act: Ac
   );
 }
 
+export function RelearnDialog({ sensor, act, onClose }: { sensor: Sensor; act: Act; onClose: () => void }) {
+  const { error, busy, save } = useSave(onClose);
+  return (
+    <Dialog title="Yeni normali öğren" onClose={onClose}>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        save("", () => act(`/sensors/${sensor.id}/baseline`, {}));
+      }}>
+        <p>Bunu makineyi kontrol edip sağlam bulduysan kullan. Örneğin yük, hız veya parça değiştiyse titreşim kalıcı olarak farklı olabilir.</p>
+        <p>Sistem sonraki 20 ölçümü normal kabul eder. Alarm sınırları değişmez.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <Buttons busy={busy} label="Makine sağlam, yeniden öğren" onClose={onClose} />
+      </form>
+    </Dialog>
+  );
+}
+
 export function MachineDialog({ act, onClose }: { act: Act; onClose: () => void }) {
   const { error, busy, save } = useSave(onClose);
   const [name, setName] = useState("");
