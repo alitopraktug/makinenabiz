@@ -34,8 +34,9 @@ def order_view(order: WorkOrder) -> WorkOrderOut:
     alarm = order.alarm
     return WorkOrderOut(
         id=order.id, alarm_id=alarm.id, machine_id=alarm.sensor.machine_id,
-        machine_name=alarm.sensor.machine.name, sensor_name=alarm.sensor.name,
-        reason=alarm.reason, severity=alarm.severity, assigned_to=order.assigned_to,
+        machine_name=alarm.sensor.machine.name, location=alarm.sensor.machine.location,
+        sensor_id=alarm.sensor_id, sensor_name=alarm.sensor.name,
+        reason=alarm.reason, signal=alarm.signal, severity=alarm.severity, assigned_to=order.assigned_to,
         technician_name=order.technician.name, status=order.status, note=order.note,
         created_at=order.created_at, completed_at=order.completed_at,
     )
@@ -114,7 +115,9 @@ def create_inspection(sensor_id: int, data: WorkOrderIn, db: Db, admin: Admin):
     recent = db.scalars(query.order_by(Reading.seq.desc()).limit(CONSECUTIVE)).all()
     if len(recent) < CONSECUTIVE or any((row.anomaly_score or 0) < LIMIT for row in recent):
         raise HTTPException(409, "Makine artık normalinden sapmıyor.")
-    alarm = Alarm(sensor=sensor, severity="warning", reason=early_reason(recent[0]))
+    alarm = Alarm(
+        sensor=sensor, severity="warning", reason=early_reason(recent[0]), signal=recent[0].anomaly_signal or "rms"
+    )
     db.add(alarm)
     return order_view(assign(db, alarm, data.assigned_to, admin))
 
@@ -141,6 +144,9 @@ def complete_work_order(order_id: int, data: CompleteIn, db: Db, user: CurrentUs
     if order is None or order.assigned_to != user.id:
         raise HTTPException(404, "İş emri bulunamadı.")
     if order.status == "completed":
+        # Bağlantı yanıt gelmeden koptuysa telefon aynı notu yeniden gönderir; ikinci istek hata sayılmaz.
+        if order.note == data.note:
+            return order_view(order)
         raise HTTPException(409, "Bu iş emri zaten tamamlanmış.")
     order.status, order.note, order.completed_at = "completed", data.note, func.clock_timestamp()
     order.alarm.status, order.alarm.resolved_at = "resolved", func.clock_timestamp()

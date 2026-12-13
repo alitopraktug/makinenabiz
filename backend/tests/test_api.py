@@ -117,6 +117,7 @@ def test_early_warning_becomes_a_work_order(client, db, auth):
     order = ask()
     assert order.status_code == 201
     assert order.json()["reason"] == "Erken uyarı: sıcaklık makinenin normalinden uzaklaştı (son değer 70,0 °C)."
+    assert order.json()["signal"] == "temperature"
     assert ask().status_code == 409
     complete = f"/work-orders/{order.json()['id']}/complete"
     done = client.post(complete, json={"note": "Fan temizlendi"}, headers=auth("tech"))
@@ -175,6 +176,7 @@ def test_alarm_to_completed_work_order(client, db, auth):
     assert client.post(url, json={"assigned_to": 1}, headers=auth("admin")).status_code == 422
     order = client.post(url, json={"assigned_to": 2}, headers=auth("admin"))
     assert order.status_code == 201
+    assert (order.json()["signal"], order.json()["sensor_id"]) == ("rms", alarm["sensor_id"])
     assert client.post(url, json={"assigned_to": 2}, headers=auth("admin")).status_code == 409
 
     complete = f"/work-orders/{order.json()['id']}/complete"
@@ -184,7 +186,10 @@ def test_alarm_to_completed_work_order(client, db, auth):
     assert client.post(complete, json={"note": "  "}, headers=auth("tech")).status_code == 422
     done = client.post(complete, json=note, headers=auth("tech"))
     assert done.status_code == 200 and done.json()["status"] == "completed"
-    assert client.post(complete, json=note, headers=auth("tech")).status_code == 409
+    # Yanıtı kaybolan telefon aynı notu yeniden gönderebilir; farklı not ise kaydın üstüne yazamaz.
+    again = client.post(complete, json=note, headers=auth("tech"))
+    assert again.status_code == 200 and again.json() == done.json()
+    assert client.post(complete, json={"note": "Başka not"}, headers=auth("tech")).status_code == 409
     assert client.get("/alarms", headers=auth("tech")).json() == []
     assert client.get("/machines", headers=auth("tech")).json()[0]["status"] == "normal"
 

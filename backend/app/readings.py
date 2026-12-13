@@ -88,10 +88,10 @@ def evaluate_alarm(db: Session, sensor: Sensor, reading: Reading) -> None:
 
     active = db.scalar(select(Alarm).where(Alarm.sensor_id == sensor.id, Alarm.status != "resolved"))
     if active is None:
-        active = Alarm(sensor_id=sensor.id, severity=severity, reason=reason)
+        active = Alarm(sensor_id=sensor.id, severity=severity, reason=reason, signal=sensor.measure)
         db.add(active)
     elif active.severity == "warning" and severity == "critical":
-        active.severity, active.reason = severity, reason
+        active.severity, active.reason, active.signal = severity, reason, sensor.measure
     else:
         return
     db.flush()

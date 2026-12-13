@@ -93,6 +93,7 @@ class Alarm(Base):
     sensor_id: Mapped[int] = mapped_column(ForeignKey("sensors.id"))
     severity: Mapped[str] = mapped_column(String(20))
     reason: Mapped[str] = mapped_column(String(300))
+    signal: Mapped[str] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(20), server_default="open")
     opened_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
     acknowledged_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

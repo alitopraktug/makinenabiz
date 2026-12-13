@@ -158,8 +158,11 @@ class WorkOrderOut(BaseModel):
     alarm_id: int
     machine_id: int
     machine_name: str
+    location: str
+    sensor_id: int
     sensor_name: str
     reason: str
+    signal: str
     severity: str
     assigned_to: int
     technician_name: str

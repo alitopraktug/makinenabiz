@@ -37,6 +37,26 @@ jobs:
       - run: npm ci && npm run build
         working-directory: web
 
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: mobile }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      # Resmî Flutter deposu; ek bir action'a güvenmek gerekmez.
+      - run: |
+          git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output none --set-exit-if-changed .
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v6
+        with: { name: makinenabiz-apk, path: mobile/build/app/outputs/flutter-apk/app-release.apk, retention-days: 30 }
+
   compose:
     runs-on: ubuntu-latest
     env:

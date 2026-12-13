@@ -70,6 +70,29 @@ Bütün tablolar ve sınırlar: [gerçek veri sonuçları](docs/SONUCLAR.md).
 
 ![NASA verisiyle erken uyarı](docs/nasa-erken-uyari.png)
 
+## Teknisyenin telefonu
+
+Flutter uygulaması teknisyene önce hangi makineye gideceğini, nereye bakacağını gösterir. Web paneliyle aynı sunucuyu kullanır; iş telefonda bitince panelde de kapanır.
+
+![Teknisyen uygulaması: iş listesi, kontrol listesi ve bağlantı yokken bekleyen not](docs/mobil.png)
+
+Fabrikada bağlantı her yerde çekmez. Bu yüzden bitirilen işin notu önce telefona yazılır, sonra gönderilir:
+
+| Durum | Ne olur? |
+|---|---|
+| Bağlantı yok veya uygulama kapandı | Not telefonda kalır, bağlantı gelince gönderilir |
+| Sunucu kaydetti ama yanıt telefona ulaşmadı | Aynı not yeniden gönderilir; sunucu ikinci kez kaydetmez, hata da vermez |
+| İş bu arada başka bir notla kapatıldı | Kaydın üstüne yazılmaz; teknisyen kendi notunu ve nedeni görür |
+| Oturum süresi doldu | Not durur ve yalnızca yazan kişi yeniden girince gönderilir |
+
+APK her değişiklikte GitHub Actions'ta derlenir: son çalıştırmanın sayfasındaki `makinenabiz-apk` dosyası. Telefonun bilgisayara ulaşması için ikisi aynı ağda olmalı, API `--host 0.0.0.0` ile açılmalı ve girişte bilgisayarın adresi yazılmalıdır (örnek: `192.168.1.20:8000`).
+
+```powershell
+cd mobile
+flutter test
+flutter run --dart-define=API_URL=http://BİLGİSAYAR-ADRESİ:8000
+```
+
 ## Docker ile çalıştırma
 
 `.env.example` dosyasını `.env` adıyla kopyala, `JWT_SECRET` ve `DEMO_PASSWORD` değerlerini doldur.
@@ -171,6 +194,9 @@ $env:PYTHONPATH = ".;.."
 - Alarm sınırı titreşim, sıcaklık veya akımın artışına koyulabilir; basınç yalnızca erken uyarıda kullanılır.
 - Yükü veya hızı sık değişen makinede akım ve sıcaklık arıza olmadan da değişir. `efficiency` gönderilmezse kural yükü bilmez ve yanlış uyarı verebilir. Gönderilirse sıcaklık, akım ve basınç erken uyarıda kullanılmaz.
 - Duruş maliyeti yöneticinin girdiği tahmindir; uygulama tasarruf hesabı yapmaz.
+- Telefon uygulaması kapalıyken bildirim gelmez; yeni iş uygulama açıkken görünür.
+- Bağlantı yokken bitirilen işin bitiş saati, notun sunucuya ulaştığı saattir.
+- APK deneme anahtarıyla imzalıdır, mağazaya uygun değildir. Yerel ağda HTTP kullanılır; gerçek kullanımda HTTPS gerekir.
 - MQTT broker'ı yerel kullanım içindir; kimlik doğrulama ve TLS yoktur.
 - Beş hatalı girişten sonra aynı adres ve e-posta 15 dakika bekletilir. Sayaç bellektedir; birden fazla API süreci veya ters vekil sunucu varsa ortak bir çözüm gerekir.
 - Isolation Forest canlı sisteme bağlı değildir; panel daha basit olan sapma skorunu kullanır.

@@ -11,15 +11,17 @@ Plan: [docs/PLAN.md](docs/PLAN.md). Son güncelleme: 13 Aralık 2026.
 - MetroPT-3 kompresör verisinde sınandı: 4 arızanın 4'ü fark edildi, 3'ü geç; ayda 4,2 yanlış uyarı. [docs/KOMPRESOR-DENEYI.md](docs/KOMPRESOR-DENEYI.md). Titreşim isteğe bağlı oldu, basınç eklendi.
 - Yükü hesaba katan "çalışma verimi" kuralı eklendi: sınav döneminde yanlış uyarı 10'dan 1'e indi, 2/2 arıza yakalandı. [docs/KOMPRESOR-YUK-DENEYI.md](docs/KOMPRESOR-YUK-DENEYI.md).
 - Docker kurulumu ve ana akış GitHub Actions'ta (Linux) geçiyor: [dev/smoke.py](dev/smoke.py).
-- 43 test geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
+- Flutter teknisyen uygulaması eklendi: iş listesi, kontrol listesi, hazır notlar, bağlantısız çalışma. Gerçek sunucuyla tarayıcıda denendi; sunucu kapatılıp açılarak notun kaybolmadığı doğrulandı.
+- 43 backend ve 12 uygulama testi geçiyor. Ana senaryo tarayıcıda denendi (Docker olmadan, yapay veriyle).
 
 ## Henüz doğrulanmayan
+- Teknisyen uygulaması gerçek bir telefonda denenmedi; bu bilgisayarda Android SDK yok.
 - Docker kurulumundaki panel tarayıcıda açılıp kullanılmadı; yalnızca sayfanın yanıt verdiği ve API akışı denendi. Windows'ta Docker denenmedi.
 
 ## Sıradaki
 1. Docker kurulumunu panelden, tarayıcıyla dene.
 2. Dişli deneyini çalıştır: araç ve kurallar hazır, [docs/DISLI-DENEYI.md](docs/DISLI-DENEYI.md). Mendeley indirmede insan doğrulaması istiyor; dosyalar tarayıcıdan elle indirilmeli.
-3. Flutter uygulaması, demo videosu.
+3. APK'yı telefona kurup dene, sonra demo videosunu çek.
 
 ## Notlar
 - Ölçümler `run_id` ile ayrılır; panel yalnızca son çalıştırmayı gösterir.
