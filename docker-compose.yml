@@ -1,0 +1,63 @@
+x-backend: &backend
+  build: ./backend
+  environment:
+    DATABASE_URL: postgresql+psycopg://makinenabiz:local-only@db:5432/makinenabiz
+    JWT_SECRET: ${JWT_SECRET:?.env dosyasında JWT_SECRET tanımla}
+    DEMO_PASSWORD: ${DEMO_PASSWORD:?.env dosyasında DEMO_PASSWORD tanımla}
+    MQTT_HOST: mqtt
+    WEB_ORIGIN: http://localhost:3000
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: makinenabiz
+      POSTGRES_PASSWORD: local-only
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "makinenabiz"]
+      interval: 3s
+      retries: 20
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    ports: ["127.0.0.1:1883:1883"]
+    volumes:
+      - ./dev/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt:/mosquitto/data
+
+  setup:
+    <<: *backend
+    command: sh -c "alembic upgrade head && python -m app.seed"
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 12
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  ingest:
+    <<: *backend
+    command: python -m app.ingest
+    restart: unless-stopped
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      mqtt: { condition: service_started }
+
+  web:
+    build: ./web
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  db:
+  mqtt:

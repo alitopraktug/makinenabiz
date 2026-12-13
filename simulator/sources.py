@@ -12,7 +12,7 @@ Snapshot = tuple[datetime, np.ndarray]
 def synthetic(count: int, seed: int = 7, healthy: bool = False) -> Iterator[Snapshot]:
     """Sağlıklı başlayıp son %40'ta bozulan yapay rulman sinyali üretir."""
     rng = np.random.default_rng(seed)
-    start = datetime.now(UTC)
+    start = datetime.now(UTC) - timedelta(minutes=10 * (count - 1))
     time = np.arange(WINDOW) / SAMPLE_RATE
     for index in range(count):
         progress = index / max(count - 1, 1)

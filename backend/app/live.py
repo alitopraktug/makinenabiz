@@ -2,6 +2,7 @@ import asyncio
 import logging
 import threading
 
+import anyio
 import psycopg
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -57,33 +58,36 @@ def token_is_valid(token: str) -> bool:
 
 async def serve(hub: LiveHub, socket: WebSocket):
     await socket.accept()
-    queue: asyncio.Queue = asyncio.Queue(maxsize=200)
-    tasks = []
     try:
         # Token günlüklerde görünmesin diye URL yerine ilk mesajda gönderilir.
-        token = await asyncio.wait_for(socket.receive_text(), timeout=5)
-        if not await asyncio.to_thread(token_is_valid, token):
-            await socket.close(4401)
-            return
-        hub.queues.add(queue)
-        await socket.send_text('{"type":"ready"}')
-
-        async def send():
-            while True:
-                await socket.send_text(await queue.get())
-
-        async def receive():
-            while True:
-                await socket.receive_text()
-
-        tasks = [asyncio.create_task(send()), asyncio.create_task(receive())]
-        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        with anyio.fail_after(5):
+            token = await socket.receive_text()
     except TimeoutError:
         await socket.close(4401)
+        return
     except WebSocketDisconnect:
-        pass
+        return
+    if not await asyncio.to_thread(token_is_valid, token):
+        await socket.close(4401)
+        return
+
+    queue: asyncio.Queue = asyncio.Queue(maxsize=200)
+    hub.queues.add(queue)
+    try:
+        async with anyio.create_task_group() as group:
+            async def send():
+                try:
+                    await socket.send_text('{"type":"ready"}')
+                    while True:
+                        await socket.send_text(await queue.get())
+                except WebSocketDisconnect:
+                    group.cancel_scope.cancel()
+
+            group.start_soon(send)
+            try:
+                while True:
+                    await socket.receive_text()
+            except WebSocketDisconnect:
+                group.cancel_scope.cancel()
     finally:
         hub.queues.discard(queue)
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)

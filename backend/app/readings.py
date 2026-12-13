@@ -51,7 +51,8 @@ def evaluate_alarm(db: Session, sensor: Sensor, reading: Reading) -> None:
         return
     severity = "critical" if lowest >= sensor.critical_limit else "warning"
     limit = sensor.critical_limit if severity == "critical" else sensor.warning_limit
-    reason = f"RMS art arda {CONSECUTIVE} ölçümde {limit:g} sınırını aştı (son değer {reading.rms:.3f})."
+    shown_limit, shown_value = (text.replace(".", ",") for text in (f"{limit:g}", f"{reading.rms:.3f}"))
+    reason = f"RMS art arda {CONSECUTIVE} ölçümde {shown_limit} sınırını aştı (son değer {shown_value})."
 
     active = db.scalar(select(Alarm).where(Alarm.sensor_id == sensor.id, Alarm.status != "resolved"))
     if active is None:

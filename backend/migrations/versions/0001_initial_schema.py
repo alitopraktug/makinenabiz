@@ -56,7 +56,8 @@ def upgrade():
     sa.ForeignKeyConstraint(['sensor_id'], ['sensors.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index('uq_alarms_active_sensor', 'alarms', ['sensor_id'], unique=True, postgresql_where=sa.text("status <> 'resolved'"))
+    op.create_index('uq_alarms_active_sensor', 'alarms', ['sensor_id'], unique=True,
+                    postgresql_where=sa.text("status <> 'resolved'"))
     op.create_table('readings',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('sensor_id', sa.Integer(), nullable=False),
