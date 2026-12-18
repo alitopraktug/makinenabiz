@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/alitopraktug/makinenabiz/actions/workflows/ci.yml/badge.svg)](https://github.com/alitopraktug/makinenabiz/actions/workflows/ci.yml)
 
+> **In English:** Machine monitoring from sensor to work order. Readings arrive over MQTT, are stored in PostgreSQL with idempotent, batched writes, and reach a live Next.js dashboard and a Flutter app for technicians. Load test: 400 readings/s at p95 72 ms with no message lost. The early-warning rule was checked on real NASA bearing data and a metro compressor log, including where it fell short.
+
 Motor, pompa, fan ve kompresör gibi makinelerde arıza belirtisini erken fark eden, nereye bakılacağını söyleyen ve bakımı takip eden bir izleme uygulaması.
 
 | Bakım ekibinin sorusu | MakineNabız'ın cevabı |
